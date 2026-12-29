@@ -1,0 +1,96 @@
+# Cube Timer
+
+Web bấm giờ Rubik, học CFOP với công thức tự nhập và đọc bước xoay qua webcam. TypeScript, mô hình MVC, không dùng framework.
+
+## Chạy
+
+Cần Node.js 22.12 trở lên. Lần đầu:
+
+```powershell
+npm install
+```
+
+Mỗi lần dùng:
+
+```powershell
+npm run dev
+```
+
+Mở http://localhost:5178 bằng Chrome hoặc Edge. Cổng được giữ cố định vì trình duyệt lưu dữ liệu riêng cho từng địa chỉ.
+
+| Lệnh | Việc |
+|---|---|
+| `npm run check` | Kiểm tra kiểu |
+| `npm test` | Chạy test |
+| `npm run build` | Tạo bản phát hành trong `dist/` |
+
+## Timer Bluetooth
+
+Web nhận giờ từ Stackmat G5 qua ESP32 chạy `esp32/StackmatBle`. Cách nạp và nối dây: `esp32/README.md`.
+
+1. Cấp điện cho ESP32, bật Bluetooth của máy tính.
+2. Ở trang Bấm giờ, bấm **Kết nối timer**, chọn `Stackmat G5` rồi bấm Ghép nối. Cần Edge hoặc Chrome.
+3. Dùng timer như bình thường: đồng hồ trên web chạy theo, dừng tay là lượt giải được ghi.
+
+- Chưa có dây nối timer thì bấm nút BOOT trên ESP32 để xem một lượt thử. Giờ thử hiện trên đồng hồ nhưng không ghi vào kết quả.
+- Rớt kết nối thì web tự nối lại và thêm các lượt giải diễn ra lúc đó, tối đa 8 lượt gần nhất. Tải lại trang thì phải bấm kết nối lại.
+- Khi timer đang bật, phím cách không khởi động đồng hồ của web. Nếu bật quan sát 15 giây thì phím cách dùng để bắt đầu quan sát, và phạt được tính theo lúc timer bắt đầu chạy.
+- Mỗi lúc chỉ một máy nối được với ESP32. Không tìm thấy thì xem điện thoại hay chương trình khác có đang giữ kết nối không.
+
+## Đổi giao diện timer
+
+Ở trang Bấm giờ, bấm **Đổi giao diện**. Khung xem thử đổi theo ngay, bấm Lưu mới áp dụng.
+
+- Nền: mặc định, một màu, hoặc ảnh của bạn. Ảnh được thu nhỏ rồi lưu ngay trong trình duyệt, không gửi đi đâu.
+- Font số: LCD, bốn kiểu có sẵn, hoặc tên một font đã cài trên máy. Font scramble chọn riêng.
+- Màu số, nền màn hình số, thân timer và màu chữ. Để **Tự động** thì web chọn chữ đen hay trắng cho dễ đọc trên nền.
+- Lúc đặt tay và lúc sẵn sàng, số vẫn chuyển đỏ và xanh như cũ.
+- Giao diện nằm trong file sao lưu ở Cài đặt.
+
+## Webcam
+
+1. Mở trang Webcam, bật webcam, đưa lần lượt sáu mặt ra. Khối ở đâu trong hình cũng được, cách webcam chừng một đến hai gang tay; web tự chụp khi thấy rõ và chớp viền xanh.
+2. Cầm khối sao cho webcam thấy ba mặt. Khối 3D xoay theo khối thật, mỗi bước vừa xoay được ghi vào danh sách.
+3. Web báo khối có khớp với scramble hiện tại không, và đang là hình F2L, OLL, PLL hay VLS nào.
+
+- Chọn "Webcam đối diện tôi" hoặc "Webcam nhìn cùng hướng với tôi" để tên bước đúng theo tay bạn.
+- Web giữ nhiều khả năng cùng lúc và chỉ chốt khi các hình sau xác nhận, nên vài bước cuối trong danh sách có thể tự sửa lại sau một thoáng. Hay gặp nhất là khi webcam chỉ thấy một mặt.
+- Quay, lật cả khối thì web tự tìm lại. Chữ dưới hình đang đỏ thì khoan xoay lớp.
+- Lỡ vài bước (tay che kín, xoay lúc web mất dấu) thì web đọc thẳng các mặt đang thấy rồi tính ngược ra những bước đã lỡ, tối đa sáu bước. Cầm nghiêng cho thấy rõ ba mặt là nhanh nhất.
+- Mất dấu, hoặc thấy chập chờn, quá 4 giây thì web tự quét lại, không cần bấm gì: đưa từng mặt ra, thứ tự nào cũng được. Lỡ tối đa bốn bước thì ba mặt là đủ, năm bước thì bốn mặt, nhiều hơn thì cần đủ sáu; sau đó cầm nghiêng cho web bám tiếp. Danh sách bước tính lại từ đầu sau khi quét lại.
+- Màu được học từ lần quét đầu, kể cả khi đèn sáng làm nhãn cháy màu (cam ngả vàng). Đổi chỗ ngồi hay đổi đèn nhiều thì bấm "Quét lại khối".
+- Ngón tay che bớt vài ô khi xoay là bình thường, nhưng càng thấy nhiều ô càng chắc: để webcam thấy được mặt trên và hai mặt bên, tránh đèn chiếu loá lên mặt trên.
+- Số hình mỗi giây quan trọng hơn độ nét: web thu hình về 240 dòng trước khi đọc. Dòng nhỏ dưới khung cho biết webcam gửi bao nhiêu hình thật sự mới. Dưới 18 hình mỗi giây rất dễ sót bước; xoay ở tốc độ giải thật thì nên có 60 hình mới mỗi giây.
+- Phòng tối làm webcam chụp chậm lại. Khi đó web khoá thời gian phơi sáng cho vừa 30 hình mỗi giây (`views/exposure.ts`) và trả lại khi tắt. Webcam ảo như Logi Capture không cho chỉnh; hãy tắt nó và chọn thẳng webcam thật.
+- Hình ảnh chỉ được xử lý trong trình duyệt. Rời trang thì webcam tắt.
+- Nút "Ghi 10 giây" lưu một clip AVI vào thư mục `clips` của dự án, kèm nhật ký những gì web đọc được. Clip không gửi đi đâu; xoá lúc nào cũng được. Đọc lại bằng `tests/readClip.ts`.
+- Webcam góc rộng thì web chỉ dùng phần giữa của hình. Loại đã khai báo: Logitech C930e, thêm loại khác trong `models/vision/lens.ts`.
+- Trình duyệt chỉ cho dùng webcam ở `localhost` hoặc `https`.
+- Muốn tìm lại khối, web phải thấy ít nhất hai màu tươi. Khối đã giải mà chỉ đưa ra một mặt thì chưa đủ, hãy nghiêng cho thấy mặt thứ hai.
+- Phần tìm và bám khối khi lật từng mặt đã được chấm trên clip thật từ C930e. Phần đọc bước xoay được chấm trên hình do máy dựng (`tests/fakeCamera.ts`) và hai clip xoay thật; tay che gần kín khối suốt nhiều bước liền thì vẫn hay sót.
+
+## Cấu trúc
+
+```
+src/
+  main.ts          Dựng các lớp rồi nối lại
+  models/          Dữ liệu và luật, không đụng tới giao diện
+    cube/          Mô phỏng khối, đọc công thức, 119 hình CFOP, 216 hình VLS, scramble random-state
+    TimerModel     Máy trạng thái của đồng hồ
+    SessionModel   Phiên và lượt giải
+    CfopModel      Công thức, trạng thái học, hình riêng
+    vision/        Đọc màu từ ảnh, bám tư thế và bước xoay cùng lúc (`Beam`), tìm lại khi mất dấu, đổi tên bước theo hướng cầm
+    look, LookModel  Nền, font, màu của đồng hồ và cách chọn màu chữ đọc được
+    StackmatModel  Giữ kết nối tới timer Bluetooth, báo mỗi lần giải đúng một lần
+    stackmat/      Đọc gói BLE, sổ chống ghi trùng, lớp gọi Web Bluetooth
+    WebcamModel    Các pha quét, sửa màu, bám theo khối
+    ScrambleModel  Hàng chờ scramble, tính ở Web Worker
+    SettingsModel, DataStore, stats
+  views/           Vẽ HTML/SVG và báo thao tác của người dùng
+  controllers/     Nhận thao tác, gọi Model, đưa dữ liệu cho View
+tests/
+```
+
+Model phát sự kiện khi thay đổi, Controller nghe rồi yêu cầu View vẽ lại. View không tự sửa dữ liệu.
+
+Giao thức giữa web và ESP32: `esp32/BLE_PROTOCOL.md`.

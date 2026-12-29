@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cube Timer</title>
+<meta name="description" content="Bấm giờ Rubik, học CFOP với công thức của riêng bạn và đọc bước xoay qua webcam.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2313191c'/%3E%3Cg fill='%23ffd500'%3E%3Crect x='12.5' y='4' width='7' height='7' rx='1.5'/%3E%3Crect x='4' y='12.5' width='7' height='7' rx='1.5'/%3E%3Crect x='12.5' y='12.5' width='7' height='7' rx='1.5'/%3E%3Crect x='21' y='12.5' width='7' height='7' rx='1.5'/%3E%3Crect x='12.5' y='21' width='7' height='7' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header class="bar">
+  <span class="brand">Cube Timer</span>
+  <nav aria-label="Trang chính">
+    <a href="#timer" data-nav="timer">Bấm giờ</a>
+    <a href="#cfop" data-nav="cfop">CFOP</a>
+    <a href="#webcam" data-nav="webcam">Webcam</a>
+  </nav>
+  <button type="button" id="open-settings">Cài đặt</button>
+</header>
+<p id="storage-warning" class="warning" role="alert" hidden></p>
+
+<main id="page-timer" class="timer-page" hidden>
+  <section class="stage" id="stage" aria-label="Đồng hồ">
+    <div class="scramble quiet">
+      <p id="scramble" lang="en" aria-label="Scramble"></p>
+      <button type="button" id="new-scramble">Scramble khác</button>
+    </div>
+    <div class="clock">
+      <div class="mat" id="mat">
+        <span class="pad" aria-hidden="true"></span>
+        <div class="lcd" id="lcd"></div>
+        <span class="pad" aria-hidden="true"></span>
+      </div>
+      <p class="hint" id="hint"></p>
+      <p class="sr" id="spoken" role="status"></p>
+      <div class="row after quiet" id="after"></div>
+    </div>
+    <div class="stage-foot quiet">
+      <div class="stage-tools">
+        <button type="button" id="open-look">Đổi giao diện</button>
+        <div class="stackmat" id="stackmat">
+          <button type="button" id="stackmat-toggle"></button>
+          <p id="stackmat-status" role="status"></p>
+        </div>
+      </div>
+      <div class="net-wrap" id="net"></div>
+    </div>
+  </section>
+  <aside class="log quiet" aria-label="Kết quả">
+    <div class="row session">
+      <label class="grow"><span class="sr">Phiên</span><select id="session"></select></label>
+      <button type="button" id="session-new">Phiên mới</button>
+      <button type="button" id="session-edit">Sửa</button>
+    </div>
+    <table class="stats" id="stats"></table>
+    <div class="solves" id="solves"></div>
+  </aside>
+</main>
+
+<main id="page-cfop" class="cfop-page" hidden>
+  <section class="cases" aria-label="Danh sách hình">
+    <div class="cfop-head">
+      <div class="tabs" id="sets" role="group" aria-label="Bước"></div>
+      <button type="button" class="primary" id="add-any">Thêm công thức</button>
+    </div>
+    <div class="filters">
+      <div class="chips" id="filters" role="group" aria-label="Lọc theo trạng thái"></div>
+      <select id="group" aria-label="Lọc theo nhóm"></select>
+      <input type="search" id="search" placeholder="Tìm theo tên" aria-label="Tìm hình theo tên" autocomplete="off">
+    </div>
+    <div id="progress" class="progress"></div>
+    <div id="grid"></div>
+  </section>
+  <aside class="detail" id="detail" aria-label="Chi tiết hình" tabindex="-1"></aside>
+</main>
+
+<main id="page-webcam" class="webcam-page" hidden>
+  <section class="camera" aria-label="Webcam">
+    <div class="screen" id="screen">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay" aria-hidden="true"></canvas>
+      <div class="cover" id="cover"></div>
+    </div>
+    <p id="cam-status" class="cam-status" role="status"></p>
+    <div class="row cam-bar" id="cam-bar">
+      <div class="seg" id="cam-side" role="group" aria-label="Webcam đặt ở đâu">
+        <button type="button" data-side="front">Webcam đối diện tôi</button>
+        <button type="button" data-side="behind">Webcam nhìn cùng hướng với tôi</button>
+      </div>
+      <select id="cam-device" aria-label="Chọn webcam" hidden></select>
+      <button type="button" id="camera-record">Ghi 10 giây</button>
+      <button type="button" id="camera-off">Tắt webcam</button>
+    </div>
+    <p id="cam-note" class="soft cam-note"></p>
+  </section>
+  <aside class="cube-panel" aria-label="Khối Rubik">
+    <canvas id="cube3d" role="img"></canvas>
+    <div id="cube-info" class="cube-info"></div>
+    <div id="cam-tips" class="cam-tips"></div>
+  </aside>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

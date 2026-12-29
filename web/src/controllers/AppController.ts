@@ -1,0 +1,67 @@
+import { BackupError, DataStore } from "../models/DataStore";
+import type { SettingsModel } from "../models/SettingsModel";
+import type { AppData } from "../models/types";
+import type { AppView } from "../views/AppView";
+import { confirmAction } from "../views/dialogs";
+import { askSettings, downloadFile, onOpenSettings } from "../views/settingsDialog";
+import type { ToastView } from "../views/ToastView";
+import type { CfopController } from "./CfopController";
+import type { TimerController } from "./TimerController";
+import type { WebcamController } from "./WebcamController";
+
+const decode = (part: string): string => { try { return decodeURIComponent(part); } catch { return ""; } };
+
+/** Chuyển trang theo địa chỉ, cài đặt, sao lưu và đồng bộ giữa các tab. */
+export class AppController {
+  constructor(
+    private readonly store: DataStore,
+    private readonly settings: SettingsModel,
+    private readonly timer: TimerController,
+    private readonly cfop: CfopController,
+    private readonly webcam: WebcamController,
+    private readonly view: AppView,
+    private readonly toast: ToastView,
+  ) {
+    store.on("error", (kind) => view.warnStorage(kind));
+    if (store.readFailed) view.warnStorage("read");
+    window.addEventListener("storage", (e) => store.syncFromOutside(e.key));
+    settings.on("change", (s) => view.applyTheme(s.theme));
+    view.applyTheme(settings.value.theme);
+    onOpenSettings(() => void this.editSettings());
+    window.addEventListener("hashchange", () => this.route());
+    this.route();
+  }
+
+  private route(): void {
+    const [page, set, id] = location.hash.slice(1).split("/").map(decode);
+    if (page !== "webcam") this.webcam.leave();
+    if (page === "cfop" || page === "webcam") {
+      this.timer.leave();
+      this.view.showPage(page);
+      if (page === "cfop") this.cfop.show(set, id);
+      else this.webcam.show();
+    } else this.view.showPage("timer");
+  }
+  private async editSettings(): Promise<void> {
+    const answer = await askSettings(this.settings.value, () =>
+      downloadFile(`cube-timer-${new Date().toISOString().slice(0, 10)}.json`, this.store.exportBackup()));
+    if (answer?.kind === "save") this.settings.update(answer.settings);
+    else if (answer?.kind === "restore") await this.restore(answer.file);
+  }
+  private async restore(file: File): Promise<void> {
+    let next: AppData;
+    try { next = DataStore.parseBackup(await file.text()); }
+    catch (e) {
+      if (!(e instanceof BackupError)) throw e;
+      this.toast.show(e.message);
+      return;
+    }
+    const solves = next.sessions.list.reduce((n, s) => n + s.solves.length, 0);
+    const algs = Object.values(next.cfop.algs).reduce((n, a) => n + a.length, 0);
+    const ok = await confirmAction("Thay dữ liệu hiện tại?",
+      `File này có ${solves} lượt giải và ${algs} công thức. Toàn bộ dữ liệu đang có trên trình duyệt này sẽ bị thay thế.`, "Thay dữ liệu");
+    if (!ok) return;
+    this.store.replaceAll(next);
+    this.toast.show("Đã khôi phục từ bản sao lưu.");
+  }
+}
