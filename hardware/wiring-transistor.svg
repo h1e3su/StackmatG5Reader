@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" font-family="'Segoe UI', system-ui, -apple-system, Roboto, sans-serif" role="img" aria-label="Mạch transistor dự phòng giữa jack và GPIO4">
+<rect width="900" height="470" fill="#FFFFFF"/>
+<path d="M170 240 H250" fill="none" stroke="#14191B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M320 240 H410" fill="none" stroke="#14191B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="250" y="229" width="70" height="22" rx="3" fill="#FFFFFF" stroke="#14191B" stroke-width="2.5"/>
+<text x="285" y="216" font-size="16" fill="#14191B" text-anchor="middle" font-weight="600">10 kΩ</text>
+<path d="M410 200 V280" fill="none" stroke="#14191B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M410 222 L470 180 V150" fill="none" stroke="#14191B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M410 258 L470 300 V370" fill="none" stroke="#14191B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M470 300 L449.5 294.5 L458.6 281.4 Z" fill="#14191B"/>
+<circle cx="440" cy="240" r="62" fill="none" stroke="#5A666C" stroke-width="1.5"/>
+<text x="396" y="194" font-size="15" fill="#5A666C" text-anchor="end" font-weight="600">B</text>
+<text x="480" y="178" font-size="15" fill="#5A666C" text-anchor="start" font-weight="600">C</text>
+<text x="480" y="312" font-size="15" fill="#5A666C" text-anchor="start" font-weight="600">E</text>
+<text x="518" y="236" font-size="17" fill="#14191B" text-anchor="start" font-weight="700">2N2222</text>
+<text x="518" y="256" font-size="15" fill="#5A666C" text-anchor="start" font-weight="400">(NPN)</text>
+<path d="M470 150 H700" fill="none" stroke="#D9480F" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="470" cy="150" r="5" fill="#14191B"/>
+<path d="M470 150 V130" fill="none" stroke="#14191B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="459" y="60" width="22" height="70" rx="3" fill="#FFFFFF" stroke="#14191B" stroke-width="2.5"/>
+<path d="M470 60 V40 H700" fill="none" stroke="#14191B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<text x="492" y="100" font-size="16" fill="#14191B" text-anchor="start" font-weight="600">10 kΩ</text>
+<path d="M170 370 H700" fill="none" stroke="#14191B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="470" cy="370" r="5" fill="#14191B"/>
+<circle cx="170" cy="240" r="6" fill="#14191B"/>
+<text x="156" y="238" font-size="18" fill="#14191B" text-anchor="end" font-weight="700">TIP</text>
+<text x="156" y="258" font-size="14" fill="#5A666C" text-anchor="end" font-weight="400">module jack</text>
+<circle cx="170" cy="370" r="6" fill="#14191B"/>
+<text x="156" y="368" font-size="18" fill="#14191B" text-anchor="end" font-weight="700">SLEEVE</text>
+<text x="156" y="388" font-size="14" fill="#5A666C" text-anchor="end" font-weight="400">module jack</text>
+<circle cx="700" cy="40" r="6" fill="#14191B"/>
+<text x="714" y="38" font-size="18" fill="#14191B" text-anchor="start" font-weight="700">3V3</text>
+<text x="714" y="58" font-size="14" fill="#5A666C" text-anchor="start" font-weight="400">ESP32</text>
+<circle cx="700" cy="150" r="6" fill="#14191B"/>
+<text x="714" y="148" font-size="18" fill="#14191B" text-anchor="start" font-weight="700">D4 (GPIO4)</text>
+<text x="714" y="168" font-size="14" fill="#5A666C" text-anchor="start" font-weight="400">ESP32</text>
+<circle cx="700" cy="370" r="6" fill="#14191B"/>
+<text x="714" y="368" font-size="18" fill="#14191B" text-anchor="start" font-weight="700">GND</text>
+<text x="714" y="388" font-size="14" fill="#5A666C" text-anchor="start" font-weight="400">ESP32</text>
+<text x="40" y="440" font-size="16" fill="#14191B" text-anchor="start" font-weight="600">Mạch này đảo tín hiệu, nên trong firmware phải đổi kInvertRx thành false.</text>
+</svg>
