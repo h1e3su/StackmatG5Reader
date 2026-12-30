@@ -12,4 +12,4 @@ export function verdictHtml(v: Verdict, target: CfopCase): string {
       : "Không giải được hình này");
   }
 }
-export const noteHtml = (kind: "turn" | "bad", text: string): string => `<p class="verdict ${kind}">${esc(text)}</p>`;
+export const noteHtml = (kind: "ok" | "turn" | "bad", text: string): string => `<p class="verdict ${kind}">${esc(text)}</p>`;

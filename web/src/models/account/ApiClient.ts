@@ -1,0 +1,65 @@
+import type { Changes, Classroom, ErrorBody, Homework, NewHomework, NewPassword, Pulled, Pushed, StudentResults, User } from "./api";
+
+/** offline: không nối được máy chủ. signedOut: phiên đăng nhập đã hết. */
+export type ApiFailure = "offline" | "signedOut" | "refused" | "server";
+export class ApiError extends Error {
+  constructor(
+    readonly kind: ApiFailure,
+    message: string,
+    /** Mã lỗi của máy chủ, ví dụ "wrong_password". */
+    readonly code = "",
+    /** Số giây phải chờ rồi mới được thử lại. */
+    readonly retryAfter = 0,
+  ) {
+    super(message);
+  }
+}
+const OFFLINE = "Không nối được máy chủ. Hãy kiểm tra mạng, hoặc xem máy chủ có đang chạy không.";
+const TIMEOUT = 20_000;
+const at = (id: string): string => encodeURIComponent(id);
+
+/** Gọi máy chủ. Khoá đăng nhập nằm trong cookie mà trang web không đọc được, nên ở đây không có gì để giữ. */
+export class ApiClient {
+  constructor(private readonly send: typeof fetch = (...args) => fetch(...args)) {}
+
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    let res: Response;
+    try {
+      res = await this.send(`/api/${path}`, {
+        method, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT),
+        ...(body !== undefined && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      });
+    } catch { throw new ApiError("offline", OFFLINE); }
+    let answer: unknown;
+    try { answer = await res.json(); } catch { answer = null; }
+    // Không phải JSON: đang nói chuyện với máy chủ khác, hoặc proxy báo máy chủ đã tắt.
+    if (answer === null || typeof answer !== "object") throw new ApiError("offline", OFFLINE);
+    if (res.ok) return answer as T;
+    const { error = "", message = "Máy chủ gặp lỗi. Hãy thử lại sau.", retryAfter = 0 } = answer as Partial<ErrorBody>;
+    throw new ApiError(error === "signed_out" ? "signedOut" : res.status >= 500 ? "server" : "refused", message, error, retryAfter);
+  }
+
+  me = (): Promise<{ user: User | null }> => this.call("GET", "me");
+  login = (username: string, password: string, remember: boolean): Promise<{ user: User }> =>
+    this.call("POST", "login", { username, password, remember });
+  logout = (): Promise<unknown> => this.call("POST", "logout", {});
+  forgot = (username: string): Promise<unknown> => this.call("POST", "forgot", { username });
+  changePassword = (current: string, next: string): Promise<{ user: User }> => this.call("POST", "password", { current, next });
+
+  pull = (user: string, rev: number | null): Promise<Pulled> => this.call("GET", `data?user=${at(user)}${rev === null ? "" : `&rev=${rev}`}`);
+  push = (user: string, rev: number, changes: Changes): Promise<Pushed> => this.call("POST", "data", { user, rev, changes });
+
+  homework = (): Promise<Homework[]> => this.call("GET", "homework");
+  classroom = (): Promise<Classroom> => this.call("GET", "classroom");
+  addClass = (name: string): Promise<{ id: string }> => this.call("POST", "classes", { name });
+  renameClass = (id: string, name: string): Promise<unknown> => this.call("PATCH", `classes/${at(id)}`, { name });
+  removeClass = (id: string): Promise<unknown> => this.call("DELETE", `classes/${at(id)}`);
+  join = (classId: string, studentId: string): Promise<unknown> => this.call("PUT", `classes/${at(classId)}/students/${at(studentId)}`);
+  leave = (classId: string, studentId: string): Promise<unknown> => this.call("DELETE", `classes/${at(classId)}/students/${at(studentId)}`);
+  addStudent = (name: string, username: string, classId: string | null): Promise<NewPassword> => this.call("POST", "students", { name, username, classId });
+  renameStudent = (id: string, name: string): Promise<unknown> => this.call("PATCH", `students/${at(id)}`, { name });
+  resetPassword = (id: string): Promise<NewPassword> => this.call("POST", `students/${at(id)}/password`, {});
+  results = (id: string): Promise<StudentResults> => this.call("GET", `students/${at(id)}/results`);
+  addHomework = (classId: string, homework: NewHomework): Promise<{ id: string }> => this.call("POST", `classes/${at(classId)}/homework`, homework);
+  removeHomework = (id: string): Promise<unknown> => this.call("DELETE", `homework/${at(id)}`);
+}

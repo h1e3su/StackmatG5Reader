@@ -306,3 +306,92 @@ input[type=range]:not([type=checkbox], [type=radio]) { padding: 0; border: 0; ba
   .cam-bar .seg button { flex: 1; padding: 6px; line-height: 1.25; }
 }
 @media (max-width: 460px) { .brand { display: none; } }
+
+/* ---------- Tài khoản và lớp học ---------- */
+.bar-button { gap: 8px; }
+.bar-button svg { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.bar-label { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#open-account.alert { border-color: var(--bad); color: var(--bad); }
+
+.login-page { flex: 1; display: grid; justify-items: center; align-content: start; padding: clamp(24px, 9vh, 96px) 16px 48px; }
+.login-card { width: min(400px, 100%); display: grid; gap: 16px; padding: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.login-card .seg { display: grid; grid-template-columns: 1fr 1fr; justify-self: stretch; }
+.login-card .seg label { justify-content: center; min-height: 42px; }
+.login-card input:not([type=checkbox], [type=radio]) { min-height: 44px; font-size: 1rem; }
+.login-card .primary { min-height: 46px; }
+.login-card .primary[aria-disabled=true] { opacity: .6; cursor: default; }
+.login-card [aria-invalid=true] { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+.login-card .link { justify-self: start; min-height: 32px; }
+.secret { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.secret button { min-width: 64px; }
+.login-card-part { display: grid; gap: 16px; }
+.form-error { color: var(--bad); font-weight: 600; }
+.form-error:empty { display: none; }
+.login-foot { border-top: 1px solid var(--line); padding-top: 14px; font-size: .94rem; }
+.login-foot a { color: inherit; text-underline-offset: 3px; }
+code { white-space: nowrap; font-family: var(--mono); font-size: .94em; background: var(--bg); border-radius: 5px; padding: 1px 5px; }
+
+.assigned { margin-top: 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 9px; }
+.assigned a, .class-page a { color: inherit; text-underline-offset: 3px; }
+.class-page { flex: 1; width: min(1060px, 100%); margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 24px; align-content: start; }
+.class-page section { display: grid; gap: 12px; }
+.class-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.table-wrap { overflow-x: auto; padding: 4px 16px; }
+.class-page table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.class-page th { font-weight: 500; color: var(--soft); text-align: left; font-size: .88rem; }
+.class-page th, .class-page td { padding: 9px 12px 9px 0; }
+.class-page tbody tr { border-top: 1px solid var(--line); }
+.class-page td .row { flex-wrap: nowrap; justify-content: flex-end; }
+.class-page td button { min-height: 32px; padding: 3px 10px; font-size: .88rem; white-space: nowrap; }
+.class-page tbody th { color: var(--ink); font-size: 1rem; font-weight: 600; }
+.badge { display: inline-block; font-size: .8rem; font-weight: 600; border: 1px solid currentColor; border-radius: 99px; padding: 0 9px; white-space: nowrap; }
+.badge.ok { color: var(--ok); }
+.badge.warn { color: var(--warn); }
+.badge.bad { color: var(--bad); }
+.homework { display: grid; gap: 10px; }
+.homework + .homework { margin-top: 4px; }
+.homework summary { cursor: pointer; color: var(--soft); }
+.meter { height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ink); border-radius: inherit; }
+.homework-algs { list-style: none; margin: 0; padding: 0; }
+.homework-algs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.homework-algs .alg { font-weight: 600; }
+.one-result { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.one-result .scroll { max-height: 60dvh; overflow: auto; }
+.keys { width: 100%; border-collapse: collapse; }
+.keys th, .keys td { text-align: left; padding: 6px 10px 6px 0; border-top: 1px solid var(--line); }
+.keys td { font-family: var(--mono); user-select: all; white-space: nowrap; }
+textarea { width: 100%; font: inherit; color: var(--ink); background: var(--raise); border: 1px solid var(--line-2); border-radius: 7px; padding: 8px 12px; resize: vertical; }
+textarea.mono { font-family: var(--mono); font-size: .94rem; }
+.checks { display: grid; max-height: 180px; overflow: auto; }
+.lines { display: grid; gap: 4px; max-height: 150px; overflow: auto; font-size: .94rem; }
+
+@media (max-width: 760px) {
+  .bar { gap: 8px; padding: 0 12px; }
+  .bar-button { padding: 6px 9px; }
+  .bar-button svg { display: block; }
+  .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .class-page { padding: 14px 12px 60px; }
+  .one-result { grid-template-columns: minmax(0, 1fr); }
+  .students thead { display: none; }
+  .students tr { display: grid; grid-template-columns: 1fr auto; padding: 10px 0; }
+  .class-page .students :is(th, td) { padding: 1px 0; }
+  .class-page .students td:last-child { grid-column: 1 / -1; padding-top: 8px; }
+  .students td .row { justify-content: flex-start; }
+  .homework-algs li { grid-template-columns: minmax(0, 1fr); }
+  /* Mỗi em một khối, để mật khẩu tạm nằm trọn một dòng. */
+  .keys thead { display: none; }
+  .keys :is(tr, th, td) { display: block; }
+  .keys tr { border-top: 1px solid var(--line); padding: 8px 0; }
+  .keys tr:first-child { border-top: 0; }
+  .keys :is(th, td) { border: 0; padding: 2px 0; }
+  .keys td::before { content: attr(data-label) ": "; font-family: var(--sans); color: var(--soft); }
+}
+@media (max-width: 460px) {
+  .bar { gap: 6px; padding: 0 8px; }
+  .bar nav { gap: 0; }
+  .bar nav a { padding: 7px 6px; font-size: .94rem; white-space: nowrap; }
+  .login-page { padding-top: 16px; }
+  .login-card { padding: 20px 16px; }
+}

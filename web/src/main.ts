@@ -1,11 +1,17 @@
 // Dựng Model, View, Controller rồi nối chúng lại. Không có logic nào ở đây.
+import { AccountController } from "./controllers/AccountController";
 import { AppController } from "./controllers/AppController";
 import { CfopController } from "./controllers/CfopController";
+import { ClassController } from "./controllers/ClassController";
 import { LookController } from "./controllers/LookController";
 import { TimerController } from "./controllers/TimerController";
 import { WebcamController } from "./controllers/WebcamController";
+import { AccountModel } from "./models/account/AccountModel";
+import { ApiClient } from "./models/account/ApiClient";
+import { ClassroomModel } from "./models/account/ClassroomModel";
+import { SyncModel, type SyncStorage } from "./models/account/SyncModel";
 import { CfopModel } from "./models/CfopModel";
-import { DataStore, type KeyValueStore } from "./models/DataStore";
+import { DataStore } from "./models/DataStore";
 import { LookModel } from "./models/LookModel";
 import { ScrambleModel } from "./models/ScrambleModel";
 import { SessionModel } from "./models/SessionModel";
@@ -19,15 +25,22 @@ import { AppView } from "./views/AppView";
 import { CameraView } from "./views/CameraView";
 import { CaseDetailView } from "./views/CaseDetailView";
 import { CaseListView } from "./views/CaseListView";
+import { ClassView } from "./views/ClassView";
+import { LoginView } from "./views/LoginView";
 import { ResultsView } from "./views/ResultsView";
 import { StackmatView } from "./views/StackmatView";
 import { TimerView } from "./views/TimerView";
 import { ToastView } from "./views/ToastView";
 import { WebcamView } from "./views/WebcamView";
 
-const storage: KeyValueStore = {
+const storage: SyncStorage = {
   getItem: (key) => localStorage.getItem(key),
   setItem: (key, value) => localStorage.setItem(key, value),
+  removeItem: (key) => localStorage.removeItem(key),
+};
+const tabStorage = {
+  getItem: (key: string) => sessionStorage.getItem(key),
+  setItem: (key: string, value: string) => sessionStorage.setItem(key, value),
 };
 const store = new DataStore(storage);
 const settings = new SettingsModel(store);
@@ -47,4 +60,9 @@ const cfop = new CfopModel(store);
 const cfopPage = new CfopController(cfop, new CaseListView(), new CaseDetailView(), toast);
 const webcamPage = new WebcamController(
   new WebcamModel(settings.value.cameraSide), cfop, scrambles, settings, new CameraView(), new WebcamView(), toast);
-new AppController(store, settings, timerPage, cfopPage, webcamPage, new AppView(), toast);
+const api = new ApiClient();
+const account = new AccountModel(store, storage, tabStorage, api, new SyncModel(store, storage, api));
+const accountPage = new AccountController(account, new LoginView(), toast);
+const classPage = new ClassController(account, new ClassroomModel(api), cfop, store, new ClassView(), toast, (hash) => accountPage.require(hash));
+new AppController(store, settings, timerPage, cfopPage, webcamPage, accountPage, classPage, new AppView(), toast);
+void account.start();

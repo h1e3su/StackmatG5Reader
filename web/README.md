@@ -4,7 +4,7 @@ Web bấm giờ Rubik, học CFOP với công thức tự nhập và đọc bư�
 
 ## Chạy
 
-Cần Node.js 22.12 trở lên. Lần đầu:
+Cần Node.js 24 trở lên. Lần đầu:
 
 ```powershell
 npm install
@@ -23,6 +23,28 @@ Mở http://localhost:5178 bằng Chrome hoặc Edge. Cổng được giữ cố
 | `npm run check` | Kiểm tra kiểu |
 | `npm test` | Chạy test |
 | `npm run build` | Tạo bản phát hành trong `dist/` |
+| `npm start` | Chạy bản phát hành, cùng địa chỉ và cùng dữ liệu với `npm run dev` |
+| `npm run teacher:add` | Tạo tài khoản thầy cô |
+| `npm run teacher:password` | Đặt lại mật khẩu thầy cô |
+| `npm run demo` | Bản để thử ở cổng 5188, có sẵn tài khoản thử, dữ liệu riêng |
+
+## Tài khoản, lớp học
+
+Không đăng nhập thì web dùng như bình thường, kết quả nằm trong trình duyệt. Đăng nhập để lưu vào tài khoản, dùng được trên nhiều trình duyệt và để thầy cô xem.
+
+1. Trên máy chạy web, mở thư mục `web` và chạy `npm run teacher:add` để tạo tài khoản thầy cô.
+2. Thầy cô đăng nhập, vào **Lớp học**, tạo lớp rồi **Thêm học sinh**: mỗi dòng một tên. Web cấp tên đăng nhập và mật khẩu tạm, chỉ hiện một lần.
+3. Học sinh đăng nhập lần đầu thì đặt mật khẩu riêng.
+
+- Thầy cô xem được thời gian của học sinh mình tạo, chia lớp, giao công thức CFOP và giao bài bấm giờ. Học sinh thấy bài ở mục **Bài tập** và ở trang CFOP.
+- Quên mật khẩu: học sinh bấm **Quên mật khẩu?**, thầy cô thấy lời báo ở trang lớp học và cấp mật khẩu tạm. Thầy cô quên thì chạy `npm run teacher:password`.
+- Lần đầu đăng nhập, web hỏi có đưa kết quả đang có trên máy vào tài khoản không. Bản trên máy vẫn được giữ.
+- Mất mạng hoặc tắt máy chủ thì vẫn bấm giờ được, có lại thì web tự gửi bù.
+- Dữ liệu nằm ở `data/cubetimer.db` cạnh thư mục `web`. Muốn sao lưu thì tắt web rồi chép cả thư mục `data`.
+- Tài khoản thử của `npm run demo` ghi trong `server/demo.ts`. Muốn làm lại từ đầu thì xoá `data/demo.db`.
+- Nút "Ghi 10 giây" ở trang Webcam chỉ lưu được khi chạy bằng `npm run dev`.
+
+Thiết kế cơ sở dữ liệu, quyền và cách đồng bộ: [server/DATABASE.md](server/DATABASE.md).
 
 ## Timer Bluetooth
 
@@ -86,8 +108,15 @@ src/
     WebcamModel    Các pha quét, sửa màu, bám theo khối
     ScrambleModel  Hàng chờ scramble, tính ở Web Worker
     SettingsModel, DataStore, stats
+    account/       Đăng nhập, gọi máy chủ, đồng bộ, lớp học và bài tập
   views/           Vẽ HTML/SVG và báo thao tác của người dùng
   controllers/     Nhận thao tác, gọi Model, đưa dữ liệu cho View
+server/            Máy chủ: đăng nhập, phân quyền, cơ sở dữ liệu (Node, không cần thư viện)
+  app            Các đường dẫn /api và ai được gọi
+  auth, password Đăng nhập, băm mật khẩu, chặn dò
+  userData       Kết quả và công thức của từng người
+  classroom      Lớp, học sinh, bài tập
+  schema.sql     Tạo bảng
 tests/
 ```
 

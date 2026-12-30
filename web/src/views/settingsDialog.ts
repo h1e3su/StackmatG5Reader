@@ -7,7 +7,8 @@ export type SettingsAnswer = { kind: "save"; settings: Settings } | { kind: "res
 const HOLD_LABELS: readonly [number, string][] = [[0, "Không cần giữ"], [300, "0,3 giây"], [550, "0,55 giây (giống Stackmat)"], [1000, "1 giây"]];
 const THEME_LABELS: readonly [Theme, string][] = [["auto", "Theo hệ thống"], ["light", "Sáng"], ["dark", "Tối"]];
 
-export async function askSettings(current: Settings, onBackup: () => void): Promise<SettingsAnswer | null> {
+/** @param signedIn dữ liệu đang mở là của tài khoản, không chỉ nằm trên máy này */
+export async function askSettings(current: Settings, signedIn: boolean, onBackup: () => void): Promise<SettingsAnswer | null> {
   const options = (list: readonly (readonly [string | number, string])[], value: string | number): string =>
     list.map(([v, label]) => `<option value="${v}"${v === value ? " selected" : ""}>${label}</option>`).join("");
   const check = (name: string, label: string, on: boolean): string =>
@@ -20,7 +21,8 @@ export async function askSettings(current: Settings, onBackup: () => void): Prom
      ${check("hideRunning", "Ẩn số khi đang giải", current.hideRunning)}
      <label class="field"><span>Giao diện</span><select name="theme">${options(THEME_LABELS, current.theme)}</select></label>
      <h3>Sao lưu</h3>
-     <p class="soft">Kết quả và công thức chỉ nằm trong trình duyệt này. Hãy tải file sao lưu nếu bạn sắp xoá dữ liệu duyệt web hoặc đổi máy.</p>
+     <p class="soft">${signedIn ? "Kết quả và công thức được lưu trong tài khoản của bạn. File sao lưu là bản để bạn tự giữ."
+    : "Kết quả và công thức chỉ nằm trong trình duyệt này. Hãy tải file sao lưu nếu bạn sắp xoá dữ liệu duyệt web hoặc đổi máy."}</p>
      <div class="row"><button type="button" id="backup">Tải file sao lưu</button><button type="button" id="restore">Khôi phục từ file</button><input type="file" id="file" accept="application/json,.json" hidden></div>
      <div class="row end"><button value="">Huỷ</button><button class="primary" value="ok">Lưu</button></div>`,
     (d) => {

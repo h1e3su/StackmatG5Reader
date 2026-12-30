@@ -1,0 +1,104 @@
+# Cơ sở dữ liệu của Cube Timer
+
+SQLite, dùng bản có sẵn trong Node 24 (`node:sqlite`), không cài thêm gì. File tạo bảng: [schema.sql](schema.sql). Dữ liệu thật nằm ở `data/cubetimer.db` ngoài thư mục `web/`, không đưa lên GitHub.
+
+Chọn SQLite vì web chạy trên một máy trước: chỉ là một file, không có máy chủ dữ liệu phải trông. Khi đưa lên mạng vẫn dùng tiếp được, trừ khi cần nhiều máy chủ cùng ghi một lúc.
+
+## Sơ đồ bảng
+
+```mermaid
+erDiagram
+  users ||--o{ users : "thầy quản lý học sinh (teacher_id)"
+  users ||--o{ logins : "đang đăng nhập ở"
+  users ||--o| user_data : "cài đặt"
+  users ||--o{ solve_sessions : "phiên bấm giờ"
+  solve_sessions ||--o{ solves : "lượt giải"
+  users ||--o{ algs : "công thức"
+  users ||--o{ case_status : "đang học, đã thuộc"
+  users ||--o{ custom_cases : "hình riêng"
+  users ||--o{ classes : "thầy mở lớp"
+  classes ||--o{ class_members : "gồm"
+  users ||--o{ class_members : "học sinh ở lớp"
+  classes ||--o{ homework : "bài đã giao"
+  homework ||--o{ homework_algs : "công thức phải học"
+```
+
+| Bảng | Khoá chính | Giữ gì |
+|---|---|---|
+| `users` | `id` | Thầy và học sinh. `username` duy nhất. Học sinh luôn có `teacher_id`, thầy thì không |
+| `logins` | `token_hash` | Mỗi trình duyệt đang đăng nhập một dòng, có hạn |
+| `login_attempts` | `key` | Đếm lần thử sai để chặn dò mật khẩu |
+| `user_data` | `user_id` | Cài đặt (JSON), phiên đang chọn, số phiên bản `rev` |
+| `solve_sessions` | `user_id, id` | Tên và thứ tự các phiên bấm giờ |
+| `solves` | `user_id, id` | Thời gian, phạt, scramble, lúc giải |
+| `algs` | `user_id, case_id, position` | Công thức của từng hình, vị trí 0 là công thức chính |
+| `case_status` | `user_id, case_id` | Đang học hoặc đã thuộc |
+| `custom_cases` | `user_id, id` | Hình riêng |
+| `classes` | `id` | Lớp của một thầy |
+| `class_members` | `class_id, student_id` | Học sinh nào ở lớp nào; một em ở được nhiều lớp |
+| `homework` | `id` | Bài giao cho lớp: học công thức, hoặc giải đủ số lượt; hạn |
+| `homework_algs` | `homework_id, position` | Hình và công thức của bài |
+
+- Id của phiên, lượt giải và công thức do trình duyệt đặt, vì bấm giờ được cả khi mất mạng. Vì vậy khoá luôn có `user_id` đứng đầu: trùng id giữa hai người không đụng nhau.
+- Tiến độ bài tập không lưu mà tính từ `solves` và `case_status`, nên không bao giờ lệch với kết quả thật.
+- Xoá lớp thì mất bài tập của lớp, còn tài khoản và kết quả của học sinh thì giữ. Không xoá được thầy khi còn học sinh.
+
+| Chỉ mục | Dùng khi |
+|---|---|
+| `users_by_teacher` | Thầy mở danh sách học sinh |
+| `solves_by_session` | Mở các phiên của một người |
+| `solves_by_time` | Đếm lượt giải trong hạn bài tập, lượt gần nhất |
+| `classes_by_teacher`, `members_by_student`, `homework_by_class` | Mở trang lớp học và trang bài tập |
+| `logins_by_user`, `logins_by_expiry` | Đăng xuất mọi máy, dọn phiên hết hạn |
+
+## Ai được làm gì
+
+| | Thầy | Học sinh | Chưa đăng nhập |
+|---|---|---|---|
+| Bấm giờ, CFOP, webcam lưu trên máy | Có | Có | Có |
+| Đọc và ghi kết quả, công thức của chính mình | Có | Có | Không |
+| Xem kết quả của học sinh | Chỉ em do mình tạo, không sửa được | Không | Không |
+| Tạo học sinh, đổi tên, cấp mật khẩu tạm | Chỉ em do mình tạo | Không | Không |
+| Tạo, sửa, xoá lớp; giao và xoá bài | Chỉ lớp của mình | Không | Không |
+| Xem bài tập | Bài mình giao, tiến độ cả lớp | Bài của lớp mình, tiến độ của mình | Không |
+| Tạo tài khoản thầy, đặt lại mật khẩu thầy | Chỉ bằng lệnh trên máy giữ dữ liệu | Không | Không |
+
+Quyền được kiểm tra ba lần, không dựa vào giao diện:
+
+1. `app.ts`: mỗi đường dẫn khai báo vai trò được gọi, vai trò lấy từ bảng `users` chứ không từ trình duyệt.
+2. `classroom.ts`: mỗi việc của thầy kiểm tra lớp và học sinh đó có đúng là của thầy này. Của người khác thì trả lời "không tìm thấy".
+3. `schema.sql`: `class_members` có hai khoá ngoại cùng mang `teacher_id`, nên không thể xếp học sinh vào lớp của thầy khác.
+
+## Mật khẩu và đăng nhập
+
+- Mật khẩu băm bằng scrypt (N = 2^17, r = 8, p = 1, theo khuyến nghị của OWASP), mỗi người một muối. Tham số nằm trong mã băm nên sau này tăng lên được.
+- Khoá đăng nhập là 32 byte ngẫu nhiên trong cookie `HttpOnly`, `SameSite=Strict`; mã JavaScript của trang không đọc được. Cơ sở dữ liệu chỉ giữ mã băm của khoá. Hạn 12 giờ, hoặc 30 ngày nếu chọn nhớ đăng nhập.
+- Sai 5 lần liền trên một máy thì phải chờ 30 giây, sai tiếp thì chờ gấp đôi, tối đa 15 phút.
+- Mật khẩu tạm chỉ dùng để đặt mật khẩu mới. Đổi hoặc cấp lại mật khẩu thì mọi máy khác bị đăng xuất.
+- Không có email nên quên mật khẩu đi qua người thật: học sinh báo ở trang đăng nhập, thầy thấy và cấp mật khẩu tạm; thầy thì chạy `npm run teacher:password`.
+
+## Đưa dữ liệu trong trình duyệt lên tài khoản
+
+Dữ liệu dùng khi chưa đăng nhập vẫn nằm ở các khoá `cubetimer.*` của `localStorage` như trước. Đăng nhập không đụng tới chúng: mỗi tài khoản có chỗ riêng là `cubetimer.u.<id>.*`.
+
+1. Lần đầu đăng nhập trên một máy, nếu máy có lượt giải hay công thức mà tài khoản chưa có, web hỏi có đưa lên không. Không tự làm, vì trên máy dùng chung đó có thể là kết quả của người khác.
+2. Đồng ý thì web chép vào tài khoản: chỉ thêm, không sửa và không xoá thứ đã có. Nhận ra lượt giải theo id, công thức theo nội dung, nên làm lại không bị trùng.
+3. Bản gốc trên máy được giữ nguyên; đăng xuất là thấy lại. Bỏ qua lúc đầu thì sau này vẫn làm được trong hộp tài khoản.
+
+Sau đó mọi thay đổi ghi vào trình duyệt trước rồi gửi lên theo từng dòng (`src/models/account/changes.ts`, `SyncModel.ts`). Mất mạng thì phần chưa gửi được giữ lại, kể cả khi đóng trang. Hai máy cùng sửa thì giữ dòng của cả hai; cùng sửa một dòng thì lần gửi sau thắng.
+
+Giao diện đồng hồ (ảnh nền, font, màu) không gửi lên, vì có thể là ảnh riêng.
+
+## Sửa bảng sau này
+
+Thêm một bước vào cuối `MIGRATIONS` trong `db.ts`; không sửa `schema.sql` khi đã có dữ liệu thật. Lần khởi động kế tiếp tự nâng cấp.
+
+## Sao lưu
+
+Tắt web rồi chép cả thư mục `data/`. Nếu chép khi web đang chạy thì phải lấy đủ ba file `cubetimer.db`, `-wal` và `-shm`.
+
+## Khi đưa lên mạng
+
+`npm start` chỉ nghe ở chính máy đó. Đặt một proxy https (ví dụ Caddy) trên cùng máy, trỏ vào cổng này, và chạy với biến môi trường `CUBETIMER_PROXY=1` để cookie chỉ đi qua https và nhận đúng địa chỉ người dùng. Chưa thử với proxy thật.
+
+Chưa có: xoá hẳn tài khoản, chuyển học sinh sang thầy khác, giao hình riêng.

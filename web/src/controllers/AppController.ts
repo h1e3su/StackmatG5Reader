@@ -5,7 +5,9 @@ import type { AppView } from "../views/AppView";
 import { confirmAction } from "../views/dialogs";
 import { askSettings, downloadFile, onOpenSettings } from "../views/settingsDialog";
 import type { ToastView } from "../views/ToastView";
+import type { AccountController } from "./AccountController";
 import type { CfopController } from "./CfopController";
+import type { ClassController } from "./ClassController";
 import type { TimerController } from "./TimerController";
 import type { WebcamController } from "./WebcamController";
 
@@ -19,6 +21,8 @@ export class AppController {
     private readonly timer: TimerController,
     private readonly cfop: CfopController,
     private readonly webcam: WebcamController,
+    private readonly account: AccountController,
+    private readonly classroom: ClassController,
     private readonly view: AppView,
     private readonly toast: ToastView,
   ) {
@@ -35,15 +39,17 @@ export class AppController {
   private route(): void {
     const [page, set, id] = location.hash.slice(1).split("/").map(decode);
     if (page !== "webcam") this.webcam.leave();
-    if (page === "cfop" || page === "webcam") {
+    if (page === "cfop" || page === "webcam" || page === "class" || page === "login") {
       this.timer.leave();
       this.view.showPage(page);
       if (page === "cfop") this.cfop.show(set, id);
-      else this.webcam.show();
+      else if (page === "webcam") this.webcam.show();
+      else if (page === "class") this.classroom.show(set, id);
+      else if (!this.account.show(set)) location.replace("#timer");
     } else this.view.showPage("timer");
   }
   private async editSettings(): Promise<void> {
-    const answer = await askSettings(this.settings.value, () =>
+    const answer = await askSettings(this.settings.value, this.store.account !== null, () =>
       downloadFile(`cube-timer-${new Date().toISOString().slice(0, 10)}.json`, this.store.exportBackup()));
     if (answer?.kind === "save") this.settings.update(answer.settings);
     else if (answer?.kind === "restore") await this.restore(answer.file);
@@ -59,7 +65,7 @@ export class AppController {
     const solves = next.sessions.list.reduce((n, s) => n + s.solves.length, 0);
     const algs = Object.values(next.cfop.algs).reduce((n, a) => n + a.length, 0);
     const ok = await confirmAction("Thay dữ liệu hiện tại?",
-      `File này có ${solves} lượt giải và ${algs} công thức. Toàn bộ dữ liệu đang có trên trình duyệt này sẽ bị thay thế.`, "Thay dữ liệu");
+      `File này có ${solves} lượt giải và ${algs} công thức. Toàn bộ dữ liệu đang có ${this.store.account === null ? "trên trình duyệt này" : "trong tài khoản này"} sẽ bị thay thế.`, "Thay dữ liệu");
     if (!ok) return;
     this.store.replaceAll(next);
     this.toast.show("Đã khôi phục từ bản sao lưu.");

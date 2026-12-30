@@ -12,6 +12,12 @@ export interface ResultsViewHandlers {
 const ROW_LABEL: Readonly<Record<StatRow["name"], string>> = { single: "Đơn", ao5: "ao5", ao12: "ao12", ao100: "ao100" };
 const FIRST_PAGE = 100, NEXT_PAGE = 200;
 
+/** Phần trong của bảng thống kê. */
+export const statsHtml = (summary: Summary): string =>
+  `<thead><tr><th scope="col"><span class="sr">Loại</span></th><th scope="col">Hiện tại</th><th scope="col">Tốt nhất</th></tr></thead><tbody>
+   ${summary.rows.map((r) => `<tr><th scope="row">${ROW_LABEL[r.name]}</th><td>${formatTime(r.now)}</td><td>${formatTime(r.best)}</td></tr>`).join("")}
+   <tr><th scope="row">Trung bình</th><td>${formatTime(summary.mean)}</td><td class="soft">${summary.done}/${summary.count} lượt</td></tr></tbody>`;
+
 /** Cột kết quả: phiên, thống kê, danh sách lượt giải. */
 export class ResultsView {
   private readonly picker = byId<HTMLSelectElement>("session");
@@ -38,10 +44,7 @@ export class ResultsView {
   render(sessions: readonly Session[], current: Session, summary: Summary): void {
     this.picker.innerHTML = sessions.map((s) =>
       `<option value="${esc(s.id)}"${s.id === current.id ? " selected" : ""}>${esc(s.name)} (${s.solves.length})</option>`).join("");
-    this.stats.innerHTML =
-      `<thead><tr><th scope="col"><span class="sr">Loại</span></th><th scope="col">Hiện tại</th><th scope="col">Tốt nhất</th></tr></thead><tbody>
-       ${summary.rows.map((r) => `<tr><th scope="row">${ROW_LABEL[r.name]}</th><td>${formatTime(r.now)}</td><td>${formatTime(r.best)}</td></tr>`).join("")}
-       <tr><th scope="row">Trung bình</th><td>${formatTime(summary.mean)}</td><td class="soft">${summary.done}/${summary.count} lượt</td></tr></tbody>`;
+    this.stats.innerHTML = statsHtml(summary);
     this.redrawSolves = () => this.renderSolves(current.solves, summary);
     this.redrawSolves();
   }

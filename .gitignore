@@ -3,5 +3,7 @@ dist/
 .pio/
 # Clip quay từ webcam: lớn và riêng tư, chỉ giữ trên máy
 clips/
+# Tài khoản và kết quả của người dùng: chỉ giữ trên máy
+data/
 .claude/settings.local.json
 .codegraph/
