@@ -141,7 +141,7 @@ export class AccountModel extends Observable<{ change: undefined }> {
   private readAccount(): SavedAccount | null {
     const v = this.read(ACCOUNT_KEY) as Partial<SavedAccount> | null;
     return typeof v?.id === "string" && typeof v.name === "string" && typeof v.username === "string" && (v.role === "teacher" || v.role === "student")
-      ? { id: v.id, name: v.name, username: v.username, role: v.role, mustChangePassword: false, remember: v.remember === true } : null;
+      ? { id: v.id, name: v.name, username: v.username, role: v.role, admin: v.role === "teacher" && v.admin === true, mustChangePassword: false, remember: v.remember === true } : null;
   }
   private tabUser(): string | null {
     try { return this.tab.getItem(TAB_KEY); } catch { return null; }

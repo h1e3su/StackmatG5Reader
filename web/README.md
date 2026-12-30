@@ -26,6 +26,7 @@ Mở http://localhost:5178 bằng Chrome hoặc Edge. Cổng được giữ cố
 | `npm start` | Chạy bản phát hành, cùng địa chỉ và cùng dữ liệu với `npm run dev` |
 | `npm run teacher:add` | Tạo tài khoản thầy cô |
 | `npm run teacher:password` | Đặt lại mật khẩu thầy cô |
+| `npm run admin:add`, `npm run admin:remove` | Cho hoặc bỏ quyền quản trị của một thầy cô |
 | `npm run demo` | Bản để thử ở cổng 5188, có sẵn tài khoản thử, dữ liệu riêng |
 
 ## Tài khoản, lớp học
@@ -37,7 +38,8 @@ Không đăng nhập thì web dùng như bình thường, kết quả nằm tron
 3. Học sinh đăng nhập lần đầu thì đặt mật khẩu riêng.
 
 - Thầy cô xem được thời gian của học sinh mình tạo, chia lớp, giao công thức CFOP và giao bài bấm giờ. Học sinh thấy bài ở mục **Bài tập** và ở trang CFOP.
-- Quên mật khẩu: học sinh bấm **Quên mật khẩu?**, thầy cô thấy lời báo ở trang lớp học và cấp mật khẩu tạm. Thầy cô quên thì chạy `npm run teacher:password`.
+- Quên mật khẩu: học sinh bấm **Quên mật khẩu?**, thầy cô thấy lời báo ở trang lớp học và cấp mật khẩu tạm. Thầy cô quên thì báo quản trị cũng theo cách đó. Quản trị quên thì chạy `npm run teacher:password`.
+- **Quản trị:** thầy cô có thêm quyền, cho bằng `npm run admin:add`. Trang **Quản trị** thay cho mục Lớp học: thấy mọi thầy cô và học sinh, thêm thầy cô, cấp lại mật khẩu. Bấm vào tên thầy cô để mở lớp của họ và làm thay mọi việc; bấm vào tên mình để mở lớp của mình.
 - Lần đầu đăng nhập, web hỏi có đưa kết quả đang có trên máy vào tài khoản không. Bản trên máy vẫn được giữ.
 - Mất mạng hoặc tắt máy chủ thì vẫn bấm giờ được, có lại thì web tự gửi bù.
 - Dữ liệu nằm ở `data/cubetimer.db` cạnh thư mục `web`. Muốn sao lưu thì tắt web rồi chép cả thư mục `data`.
@@ -120,6 +122,7 @@ server/            Máy chủ: đăng nhập, phân quyền, cơ sở dữ liệ
   auth, password Đăng nhập, băm mật khẩu, chặn dò
   userData       Kết quả và công thức của từng người
   classroom      Lớp, học sinh, bài tập
+  admin          Việc của quản trị
   schema.sql     Tạo bảng
 tests/
 ```

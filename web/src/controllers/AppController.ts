@@ -6,6 +6,7 @@ import { confirmAction } from "../views/dialogs";
 import { askSettings, downloadFile, onOpenSettings } from "../views/settingsDialog";
 import type { ToastView } from "../views/ToastView";
 import type { AccountController } from "./AccountController";
+import type { AdminController } from "./AdminController";
 import type { CfopController } from "./CfopController";
 import type { ClassController } from "./ClassController";
 import type { TimerController } from "./TimerController";
@@ -23,6 +24,7 @@ export class AppController {
     private readonly webcam: WebcamController,
     private readonly account: AccountController,
     private readonly classroom: ClassController,
+    private readonly admin: AdminController,
     private readonly view: AppView,
     private readonly toast: ToastView,
   ) {
@@ -35,14 +37,20 @@ export class AppController {
   }
 
   private route(): void {
-    const [page, set, id] = location.hash.slice(1).split("/").map(decode);
+    const [page, set, id, more] = location.hash.slice(1).split("/").map(decode);
     if (page !== "webcam") this.webcam.leave();
-    if (page === "cfop" || page === "webcam" || page === "class" || page === "login") {
+    if (page !== "admin") this.admin.leave();
+    if (page === "teacher") {
+      this.timer.leave();
+      this.view.showPage("class");
+      this.classroom.show(set || null, id, more);
+    } else if (page === "cfop" || page === "webcam" || page === "class" || page === "admin" || page === "login") {
       this.timer.leave();
       this.view.showPage(page);
       if (page === "cfop") this.cfop.show(set, id);
       else if (page === "webcam") this.webcam.show();
-      else if (page === "class") this.classroom.show(set, id);
+      else if (page === "class") this.classroom.show(null, set, id);
+      else if (page === "admin") this.admin.show();
       else if (!this.account.show(set)) location.replace("#timer");
     } else this.view.showPage("timer");
   }

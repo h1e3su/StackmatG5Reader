@@ -85,10 +85,10 @@ export async function showPasswords(title: string, list: readonly NewPassword[])
   const text = list.map((s) => `${s.name}\ttên đăng nhập: ${s.username}\tmật khẩu tạm: ${s.password}`).join("\n");
   await openDialog(
     `<h2>${esc(title)}</h2>
-     <p>Chép lại và đưa cho từng em. Đóng cửa sổ này rồi thì không xem lại được, phải cấp mật khẩu tạm khác.</p>
+     <p>Chép lại và đưa cho từng người. Đóng cửa sổ này rồi thì không xem lại được, phải cấp mật khẩu tạm khác.</p>
      <div class="table-wrap panel"><table class="keys"><thead><tr><th scope="col">Tên</th><th scope="col">Tên đăng nhập</th><th scope="col">Mật khẩu tạm</th></tr></thead><tbody>
      ${list.map((s) => `<tr><th scope="row">${esc(s.name)}</th><td data-label="Tên đăng nhập">${esc(s.username)}</td><td data-label="Mật khẩu tạm">${esc(s.password)}</td></tr>`).join("")}</tbody></table></div>
-     <p class="soft">Lần đầu đăng nhập, web sẽ yêu cầu em đặt mật khẩu riêng.</p>
+     <p class="soft">Lần đầu đăng nhập, web sẽ yêu cầu đặt mật khẩu riêng.</p>
      <div class="row end"><button type="button" id="copy">Chép tất cả</button><button class="primary" value="">Đã chép xong</button></div>`,
     (d) => {
       // Bấm nhầm ra ngoài thì mất luôn mật khẩu, nên chỉ đóng bằng nút.

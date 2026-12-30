@@ -3,6 +3,7 @@ import { stateOf, type HomeworkState } from "../models/account/ClassroomModel";
 import { formatSolve, summarize } from "../models/stats";
 import type { LearnStatus, Session } from "../models/types";
 import { buttonOf, byId, esc } from "./html";
+import { actionButton, badge, day, LOADING, problemHtml, redraw } from "./pageParts";
 import { statsHtml } from "./ResultsView";
 
 export interface ClassViewHandlers {
@@ -37,11 +38,7 @@ export interface MyHomework {
 /** Mục dành cho học sinh chưa nằm trong lớp nào. */
 export const NO_CLASS = "none";
 const MAX_ROWS = 200;
-const day = (at: number): string => new Date(at).toLocaleDateString("vi-VN");
-const badge = (kind: "ok" | "warn" | "bad", text: string): string => `<span class="badge ${kind}">${text}</span>`;
 const STATE: Readonly<Record<HomeworkState, string>> = { done: badge("ok", "Đã xong"), late: badge("bad", "Quá hạn"), open: badge("warn", "Đang làm") };
-const button = (action: string, id: string, label: string, extra = ""): string =>
-  `<button type="button" data-act="${action}" data-id="${esc(id)}" data-key="${action}:${esc(id)}"${extra}>${label}</button>`;
 const meter = (done: number, total: number): string =>
   `<div class="meter" aria-hidden="true"><i style="width:${total ? Math.round((100 * done) / total) : 0}%"></i></div>`;
 const goal = (h: Homework): string =>
@@ -51,6 +48,8 @@ const goal = (h: Homework): string =>
 export class ClassView {
   private readonly page = byId("page-class");
   private readonly strip = byId("assigned");
+  /** Phần đầu địa chỉ của trang lớp đang mở; lớp của thầy cô khác nằm ở #teacher/<mã>. */
+  base = "#class";
 
   bind(h: ClassViewHandlers): void {
     const { page } = this;
@@ -81,26 +80,32 @@ export class ClassView {
     return !this.page.hidden;
   }
 
+  clear(): void {
+    this.page.replaceChildren();
+  }
   showLoading(): void {
-    this.draw(`<p class="empty" role="status">Đang tải…</p>`);
+    redraw(this.page, LOADING);
   }
   showProblem(text: string, signedOut: boolean): void {
-    this.draw(`<section class="panel"><p role="alert">${esc(text)}</p><div class="row">${signedOut ? button("sign-in", "", "Đăng nhập lại") : button("retry", "", "Thử lại")}</div></section>`);
+    redraw(this.page, problemHtml(text, signedOut));
   }
 
   // ---------- Thầy ----------
-  /** @param open id của lớp đang mở, hoặc NO_CLASS */
-  showClasses({ classes, students, homework }: Classroom, open: string): void {
+  /**
+   * @param open id của lớp đang mở, hoặc NO_CLASS
+   * @param acting quản trị đang xem lớp của thầy cô khác
+   */
+  showClasses({ teacher, classes, students, homework }: Classroom, open: string, acting: boolean): void {
     const placed = new Set(classes.flatMap((c) => c.studentIds)), loose = students.filter((s) => !placed.has(s.id));
     const forgot = students.filter((s) => s.resetRequestedAt !== null), current = classes.find((c) => c.id === open);
     const tab = (id: string, name: string, count: number): string =>
-      `<a href="#class/${esc(id)}"${id === open ? ' aria-current="page"' : ""}>${esc(name)} <span>${count}</span></a>`;
-    this.draw(`
-      <h1 class="sr">Lớp học</h1>
-      ${forgot.map((s) => `<div class="panel class-head"><p><strong>${esc(s.name)}</strong> báo quên mật khẩu (${esc(s.username)}).</p>${button("reset", s.id, "Cấp mật khẩu tạm", ' class="primary"')}</div>`).join("")}
+      `<a href="${this.base}/${esc(id)}"${id === open ? ' aria-current="page"' : ""}>${esc(name)} <span>${count}</span></a>`;
+    redraw(this.page, `
+      ${acting ? `<div><p><a href="#admin">Về trang quản trị</a></p><h1>Lớp của ${esc(teacher.name)}</h1></div>` : `<h1 class="sr">Lớp học</h1>`}
+      ${forgot.map((s) => `<div class="panel class-head"><p><strong>${esc(s.name)}</strong> báo quên mật khẩu (${esc(s.username)}).</p>${actionButton("reset", s.id, "Cấp mật khẩu tạm", ' class="primary"')}</div>`).join("")}
       <div class="class-head">
         <nav class="tabs" aria-label="Các lớp">${classes.map((c) => tab(c.id, c.name, c.studentIds.length)).join("")}${loose.length ? tab(NO_CLASS, "Chưa có lớp", loose.length) : ""}</nav>
-        ${button("new-class", "", "Tạo lớp", classes.length ? "" : ' class="primary"')}
+        ${actionButton("new-class", "", "Tạo lớp", classes.length ? "" : ' class="primary"')}
       </div>
       ${current ? this.classHtml(current, students.filter((s) => current.studentIds.includes(s.id)), homework.filter((h) => h.classId === current.id))
         : open === NO_CLASS && loose.length ? `<section><p class="soft">Các em này chưa ở trong lớp nào. Mở một lớp rồi bấm Thêm học sinh để xếp vào.</p>${this.studentsHtml(loose, null)}</section>`
@@ -109,11 +114,11 @@ export class ClassView {
   private classHtml(c: ClassInfo, students: readonly StudentInfo[], homework: readonly Homework[]): string {
     return `
       <section aria-label="Học sinh">
-        <div class="class-head"><h2>Học sinh</h2><div class="row">${button("rename-class", c.id, "Đổi tên lớp")}${button("remove-class", c.id, "Xoá lớp")}${button("add-students", c.id, "Thêm học sinh", ' class="primary"')}</div></div>
+        <div class="class-head"><h2>Học sinh</h2><div class="row">${actionButton("rename-class", c.id, "Đổi tên lớp")}${actionButton("remove-class", c.id, "Xoá lớp")}${actionButton("add-students", c.id, "Thêm học sinh", ' class="primary"')}</div></div>
         ${students.length ? this.studentsHtml(students, c.id) : `<p class="empty">Lớp này chưa có học sinh.</p>`}
       </section>
       <section aria-label="Bài tập">
-        <div class="class-head"><h2>Bài tập</h2>${button("new-homework", c.id, "Giao bài", ' class="primary"')}</div>
+        <div class="class-head"><h2>Bài tập</h2>${actionButton("new-homework", c.id, "Giao bài", ' class="primary"')}</div>
         ${homework.length ? homework.map((h) => this.taskHtml(h, students)).join("") : `<p class="empty">Chưa giao bài nào.</p>`}
       </section>`;
   }
@@ -121,16 +126,16 @@ export class ClassView {
     return `<div class="panel table-wrap"><table class="students">
       <thead><tr><th scope="col">Tên</th><th scope="col">Tên đăng nhập</th><th scope="col">Lượt giải</th><th scope="col">Lần cuối</th><th scope="col"><span class="sr">Thao tác</span></th></tr></thead><tbody>
       ${students.map((s) => `<tr>
-        <th scope="row"><a href="#class/student/${esc(s.id)}">${esc(s.name)}</a> ${s.mustChangePassword ? badge("warn", "Mật khẩu tạm") : ""}</th>
+        <th scope="row"><a href="${this.base}/student/${esc(s.id)}">${esc(s.name)}</a> ${s.mustChangePassword ? badge("warn", "Mật khẩu tạm") : ""}</th>
         <td class="soft">${esc(s.username)}</td><td>${s.solves} <span class="soft">lượt</span></td><td class="soft">${s.lastSolveAt === null ? "Chưa giải" : day(s.lastSolveAt)}</td>
-        <td><div class="row">${button("reset", s.id, "Cấp lại mật khẩu", ` aria-label="Cấp lại mật khẩu cho ${esc(s.name)}"`)}${classId ? button("leave", s.id, "Bỏ khỏi lớp", ` data-second="${esc(classId)}" aria-label="Bỏ ${esc(s.name)} khỏi lớp"`) : ""}</div></td></tr>`).join("")}
+        <td><div class="row">${actionButton("reset", s.id, "Cấp lại mật khẩu", ` aria-label="Cấp lại mật khẩu cho ${esc(s.name)}"`)}${classId ? actionButton("leave", s.id, "Bỏ khỏi lớp", ` data-second="${esc(classId)}" aria-label="Bỏ ${esc(s.name)} khỏi lớp"`) : ""}</div></td></tr>`).join("")}
       </tbody></table></div>`;
   }
   private taskHtml(h: Homework, students: readonly StudentInfo[]): string {
     const now = Date.now(), rows = students.map((s) => ({ name: s.name, done: h.done[s.id] ?? 0 }));
     const finished = rows.filter((r) => r.done >= h.total).length;
     return `<article class="panel homework">
-      <div class="class-head"><div><h3>${esc(h.title)}</h3><p class="soft">${goal(h)}</p></div>${button("remove-homework", h.id, "Xoá bài", ` aria-label="Xoá bài ${esc(h.title)}"`)}</div>
+      <div class="class-head"><div><h3>${esc(h.title)}</h3><p class="soft">${goal(h)}</p></div>${actionButton("remove-homework", h.id, "Xoá bài", ` aria-label="Xoá bài ${esc(h.title)}"`)}</div>
       ${h.note ? `<p>${esc(h.note)}</p>` : ""}
       ${meter(finished, rows.length)}
       <details data-open="${esc(h.id)}"><summary>${finished}/${rows.length} em đã xong</summary>
@@ -141,10 +146,10 @@ export class ClassView {
   }
   showResults({ student, sessions, learning, done }: StudentResults, session: Session | undefined): void {
     const solves = session?.solves ?? [], hidden = Math.max(0, solves.length - MAX_ROWS);
-    this.draw(`
-      <p><a href="#class">Về lớp học</a></p>
+    redraw(this.page, `
+      <p><a href="${this.base}">Về lớp học</a></p>
       <div class="class-head"><div><h1>${esc(student.name)}</h1><p class="soft">Tên đăng nhập ${esc(student.username)}. CFOP: đã thuộc ${done} hình, đang học ${learning} hình.</p></div>
-        <div class="row">${button("rename-student", student.id, "Đổi tên")}${button("reset", student.id, "Cấp lại mật khẩu")}</div></div>
+        <div class="row">${actionButton("rename-student", student.id, "Đổi tên")}${actionButton("reset", student.id, "Cấp lại mật khẩu")}</div></div>
       ${session && solves.length ? `
         <label class="field"><span>Phiên</span><select name="session" data-key="session">${sessions.list.map((s) =>
         `<option value="${esc(s.id)}"${s.id === session.id ? " selected" : ""}>${esc(s.name)} (${s.solves.length})</option>`).join("")}</select></label>
@@ -157,13 +162,13 @@ export class ClassView {
   // ---------- Học sinh ----------
   showHomework(items: readonly MyHomework[]): void {
     const now = Date.now();
-    this.draw(`<h1>Bài thầy cô giao</h1>${items.length ? "" : `<p class="empty">Chưa có bài nào. Khi thầy cô giao bài, bài sẽ hiện ở đây.</p>`}
+    redraw(this.page, `<h1>Bài thầy cô giao</h1>${items.length ? "" : `<p class="empty">Chưa có bài nào. Khi thầy cô giao bài, bài sẽ hiện ở đây.</p>`}
       ${items.map(({ homework: h, done, algs }) => `<article class="panel homework">
         <div class="class-head"><div><h2>${esc(h.title)}</h2><p class="soft">${esc(h.className)}. ${goal(h)}.</p></div>${STATE[stateOf(h, done, now)]}</div>
         ${h.note ? `<p>${esc(h.note)}</p>` : ""}
         ${meter(done, h.total)}<p>${done}/${h.total} ${h.kind === "solves" ? `lượt, không tính DNF. <a href="#timer">Bấm giờ</a>` : "hình đã thuộc"}</p>
         ${algs.length ? `<ul class="homework-algs">${algs.map((a) => `<li><div><a href="${esc(a.href)}">${esc(a.caseName)}</a><p class="alg" lang="en">${esc(a.alg)}</p></div>
-          <div class="row">${a.owned ? "" : button("add-alg", `${h.id}:${a.caseId}`, "Thêm vào công thức của tôi", ` data-second="${esc(JSON.stringify({ caseId: a.caseId, caseName: a.caseName, alg: a.alg }))}"`)}
+          <div class="row">${a.owned ? "" : actionButton("add-alg", `${h.id}:${a.caseId}`, "Thêm vào công thức của tôi", ` data-second="${esc(JSON.stringify({ caseId: a.caseId, caseName: a.caseName, alg: a.alg }))}"`)}
           <label class="check"><input type="checkbox" data-learned="${esc(a.caseId)}" data-key="learned:${esc(h.id)}:${esc(a.caseId)}"${a.status === "done" ? " checked" : ""}><span>Đã thuộc</span></label></div></li>`).join("")}</ul>` : ""}
       </article>`).join("")}`);
   }
@@ -172,15 +177,5 @@ export class ClassView {
     const left = [...new Map(algs.filter((a) => a.status !== "done").map((a) => [a.caseId, a])).values()];
     this.strip.hidden = !left.length;
     this.strip.innerHTML = `Thầy cô giao, còn ${left.length} hình chưa thuộc: ${left.slice(0, 12).map((a) => `<a href="${esc(a.href)}">${esc(a.caseName)}</a>`).join(", ")}${left.length > 12 ? "…" : "."} <a href="#class">Xem bài</a>`;
-  }
-
-  /** Vẽ lại nhưng giữ chỗ đang chọn bằng bàn phím và những mục đang mở. */
-  private draw(html: string): void {
-    const { page } = this, active = document.activeElement;
-    const key = active instanceof HTMLElement && page.contains(active) ? active.dataset.key : undefined;
-    const open = new Set([...page.querySelectorAll<HTMLDetailsElement>("details[open]")].map((d) => d.dataset.open));
-    page.innerHTML = html;
-    page.querySelectorAll<HTMLDetailsElement>("details").forEach((d) => { d.open = open.has(d.dataset.open); });
-    if (key) [...page.querySelectorAll<HTMLElement>("[data-key]")].find((e) => e.dataset.key === key)?.focus({ preventScroll: true });
   }
 }

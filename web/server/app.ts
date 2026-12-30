@@ -1,6 +1,7 @@
 /** Các đường dẫn /api. Mỗi đường dẫn phải khai báo ai được gọi; quyền được kiểm tra ở đây, trước khi chạy. */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ErrorBody, User } from "../src/models/account/api.ts";
+import { AdminStore } from "./admin.ts";
 import { Auth, type AuthOptions, type Login, LONG_LOGIN } from "./auth.ts";
 import { ClassroomStore } from "./classroom.ts";
 import { object, text, whole } from "./clean.ts";
@@ -17,7 +18,7 @@ export interface ApiOptions extends AuthOptions {
 export type ApiHandler = (req: IncomingMessage, res: ServerResponse) => boolean;
 
 /** anyone: chưa đăng nhập cũng được. signedIn: kể cả khi còn dùng mật khẩu tạm. */
-type Access = "anyone" | "signedIn" | "user" | "teacher" | "student";
+type Access = "anyone" | "signedIn" | "user" | "teacher" | "student" | "admin";
 interface Call {
   /** Người đang đăng nhập. Chỉ đọc được ở đường dẫn không phải "anyone". */
   user: User;
@@ -31,6 +32,7 @@ interface Call {
 }
 type Handler = (call: Call) => unknown;
 
+const ADMIN_ONLY = "Chỉ quản trị viên làm được việc này.";
 const SMALL_BODY = 64 * 1024, DATA_BODY = 16 * 1024 * 1024;
 
 async function readBody(req: IncomingMessage, limit: number): Promise<unknown> {
@@ -64,6 +66,7 @@ function refuseOtherSites(req: IncomingMessage): void {
 export function createApi({ db, behindProxy = false, ...options }: ApiOptions): ApiHandler {
   const now = options.now ?? Date.now;
   const auth = new Auth(db, options), data = new UserData(db), classroom = new ClassroomStore(db, auth, data, now);
+  const admin = new AdminStore(db, auth, classroom);
   // Tiền tố __Host- buộc trình duyệt chỉ nhận cookie qua https và đúng tên miền này.
   const cookie = behindProxy ? "__Host-cubetimer" : "cubetimer_login";
   const setCookie = (res: ServerResponse, value: string, age: number | null): void => {
@@ -101,18 +104,33 @@ export function createApi({ db, behindProxy = false, ...options }: ApiOptions): 
 
   on("GET", "homework", "student", ({ user }) => classroom.homeworkOf(user.id));
 
-  on("GET", "classroom", "teacher", ({ user }) => classroom.overview(user.id));
-  on("POST", "classes", "teacher", ({ user, body }) => classroom.addClass(user.id, body));
-  on("PATCH", "classes/*", "teacher", ({ user, params, body }) => classroom.renameClass(user.id, params[0], body));
-  on("DELETE", "classes/*", "teacher", ({ user, params }) => classroom.removeClass(user.id, params[0]));
-  on("PUT", "classes/*/students/*", "teacher", ({ user, params }) => classroom.join(user.id, params[0], params[1]));
-  on("DELETE", "classes/*/students/*", "teacher", ({ user, params }) => classroom.leave(user.id, params[0], params[1]));
-  on("POST", "classes/*/homework", "teacher", ({ user, params, body }) => classroom.addHomework(user.id, params[0], body));
-  on("DELETE", "homework/*", "teacher", ({ user, params }) => classroom.removeHomework(user.id, params[0]));
-  on("POST", "students", "teacher", ({ user, body }) => classroom.addStudent(user.id, body));
-  on("PATCH", "students/*", "teacher", ({ user, params, body }) => classroom.renameStudent(user.id, params[0], body));
-  on("POST", "students/*/password", "teacher", ({ user, params }) => classroom.resetPassword(user.id, params[0]));
-  on("GET", "students/*/results", "teacher", ({ user, params }) => classroom.results(user.id, params[0]));
+  /** Việc ở lớp học, luôn làm cho đúng một thầy cô: chính người gọi, hoặc người mà quản trị ghi ở ?teacher=<mã>. */
+  const forTeacher = (method: string, path: string, run: (teacherId: string, call: Call) => unknown): void =>
+    on(method, path, "teacher", (call) => {
+      const id = call.query.get("teacher") ?? call.user.id;
+      if (id !== call.user.id) {
+        if (!call.user.admin) throw new HttpError(403, "wrong_role", ADMIN_ONLY);
+        admin.teacher(id);
+      }
+      return run(id, call);
+    });
+  forTeacher("GET", "classroom", (id) => classroom.overview(id));
+  forTeacher("POST", "classes", (id, { body }) => classroom.addClass(id, body));
+  forTeacher("PATCH", "classes/*", (id, { params, body }) => classroom.renameClass(id, params[0], body));
+  forTeacher("DELETE", "classes/*", (id, { params }) => classroom.removeClass(id, params[0]));
+  forTeacher("PUT", "classes/*/students/*", (id, { params }) => classroom.join(id, params[0], params[1]));
+  forTeacher("DELETE", "classes/*/students/*", (id, { params }) => classroom.leave(id, params[0], params[1]));
+  forTeacher("POST", "classes/*/homework", (id, { params, body }) => classroom.addHomework(id, params[0], body));
+  forTeacher("DELETE", "homework/*", (id, { params }) => classroom.removeHomework(id, params[0]));
+  forTeacher("POST", "students", (id, { body }) => classroom.addStudent(id, body));
+  forTeacher("PATCH", "students/*", (id, { params, body }) => classroom.renameStudent(id, params[0], body));
+  forTeacher("POST", "students/*/password", (id, { params }) => classroom.resetPassword(id, params[0]));
+  forTeacher("GET", "students/*/results", (id, { params }) => classroom.results(id, params[0]));
+
+  on("GET", "admin", "admin", () => admin.overview());
+  on("POST", "teachers", "admin", ({ body }) => admin.addTeacher(body));
+  on("PATCH", "teachers/*", "admin", ({ params, body }) => admin.renameTeacher(params[0], body));
+  on("POST", "teachers/*/password", "admin", ({ params }) => admin.resetPassword(params[0]));
 
   /** Trả về người dùng nếu được phép, ném lỗi nếu không. */
   const admit = (access: Access, token: string): User | null => {
@@ -121,7 +139,9 @@ export function createApi({ db, behindProxy = false, ...options }: ApiOptions): 
     if (!user) throw new HttpError(401, "signed_out", "Phiên đăng nhập đã hết. Hãy đăng nhập lại.");
     if (access === "signedIn") return user;
     if (user.mustChangePassword) throw new HttpError(403, "must_change_password", "Hãy đổi mật khẩu tạm trước.");
-    if (access !== "user" && user.role !== access)
+    if (access === "admin") {
+      if (!user.admin) throw new HttpError(403, "wrong_role", ADMIN_ONLY);
+    } else if (access !== "user" && user.role !== access)
       throw new HttpError(403, "wrong_role", access === "teacher" ? "Chỉ tài khoản thầy cô làm được việc này." : "Chỉ tài khoản học sinh làm được việc này.");
     return user;
   };

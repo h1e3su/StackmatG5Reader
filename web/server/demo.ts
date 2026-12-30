@@ -4,6 +4,7 @@ import { ClassroomStore } from "./classroom.ts";
 import { newId, type Db } from "./db.ts";
 import { UserData } from "./userData.ts";
 
+export const DEMO_ADMIN = { username: "quantri.demo", password: "thu-quan-tri", name: "Quản trị Demo" };
 export const DEMO_TEACHER = { username: "thay.demo", password: "thu-timer-thay", name: "Thầy Demo" };
 /** Em đầu đã đổi mật khẩu; em thứ hai còn dùng mật khẩu tạm để thử bước đổi mật khẩu. */
 export const DEMO_STUDENT = { username: "an.demo", password: "thu-timer-an", name: "Nguyễn Văn An" };
@@ -12,6 +13,8 @@ export const DEMO_NEW_STUDENT = { username: "binh.demo", password: "tam-thoi-bin
 export async function addDemoAccounts(db: Db): Promise<void> {
   if (db.prepare("SELECT 1 FROM users LIMIT 1").get()) return;
   const auth = new Auth(db), data = new UserData(db), classroom = new ClassroomStore(db, auth, data, Date.now);
+  await auth.addTeacher(DEMO_ADMIN.name, DEMO_ADMIN.username, DEMO_ADMIN.password);
+  auth.setAdmin(DEMO_ADMIN.username, true);
   const teacher = await auth.addTeacher(DEMO_TEACHER.name, DEMO_TEACHER.username, DEMO_TEACHER.password);
   const { id: classId } = classroom.addClass(teacher.id, { name: "Lớp thử" });
   for (const s of [DEMO_STUDENT, DEMO_NEW_STUDENT]) {

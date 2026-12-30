@@ -1,4 +1,4 @@
-/** Lệnh tạo tài khoản thầy cô và đặt lại mật khẩu, chạy ngay trên máy giữ dữ liệu. */
+/** Lệnh tạo tài khoản thầy cô, đặt lại mật khẩu và cho quyền quản trị, chạy ngay trên máy giữ dữ liệu. */
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { Auth, cleanUsername } from "./auth.ts";
@@ -41,8 +41,14 @@ try {
     const username = cleanUsername(await ask("Tên đăng nhập cần đặt lại: "));
     await auth.setPassword(username, await askPassword());
     console.log(`Đã đổi mật khẩu của “${username}”. Mọi máy đang đăng nhập bằng tài khoản này đã bị đăng xuất.`);
+  } else if (process.argv[2] === "admin" || process.argv[2] === "not-admin") {
+    const admin = process.argv[2] === "admin";
+    const username = cleanUsername(await ask(`Tên đăng nhập của thầy cô ${admin ? "sẽ làm" : "thôi làm"} quản trị: `));
+    auth.setAdmin(username, admin);
+    console.log(admin ? `“${username}” giờ là quản trị viên, thấy mọi thầy cô và học sinh. Tải lại trang web để thấy mục Quản trị.`
+      : `“${username}” giờ là thầy cô bình thường. Lớp và học sinh của tài khoản này vẫn giữ.`);
   } else {
-    console.log("Dùng: npm run teacher:add hoặc npm run teacher:password");
+    console.log("Dùng: npm run teacher:add, teacher:password, admin:add hoặc admin:remove");
   }
 } catch (e) {
   if (!(e instanceof HttpError)) throw e;

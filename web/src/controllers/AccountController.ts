@@ -88,7 +88,7 @@ export class AccountController {
   private async welcome(user: User): Promise<void> {
     if (this.account.newcomer) { this.show(undefined); return; }
     this.view.clear();
-    this.go(this.wanted || (user.role === "teacher" ? "#class" : "#timer"));
+    this.go(this.wanted || (user.admin ? "#admin" : user.role === "teacher" ? "#class" : "#timer"));
     this.wanted = "";
     this.toast.show(`Đã đăng nhập: ${user.name}.`);
     if (!this.account.shouldAskImport()) return;

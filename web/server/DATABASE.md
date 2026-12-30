@@ -25,7 +25,7 @@ erDiagram
 
 | Bảng | Khoá chính | Giữ gì |
 |---|---|---|
-| `users` | `id` | Thầy và học sinh. `username` duy nhất. Học sinh luôn có `teacher_id`, thầy thì không |
+| `users` | `id` | Thầy và học sinh. `username` duy nhất. Học sinh luôn có `teacher_id`, thầy thì không. `is_admin` = 1 là thầy cô kiêm quản trị |
 | `logins` | `token_hash` | Mỗi trình duyệt đang đăng nhập một dòng, có hạn |
 | `login_attempts` | `key` | Đếm lần thử sai để chặn dò mật khẩu |
 | `user_data` | `user_id` | Cài đặt (JSON), phiên đang chọn, số phiên bản `rev` |
@@ -53,20 +53,23 @@ erDiagram
 
 ## Ai được làm gì
 
-| | Thầy | Học sinh | Chưa đăng nhập |
-|---|---|---|---|
-| Bấm giờ, CFOP, webcam lưu trên máy | Có | Có | Có |
-| Đọc và ghi kết quả, công thức của chính mình | Có | Có | Không |
-| Xem kết quả của học sinh | Chỉ em do mình tạo, không sửa được | Không | Không |
-| Tạo học sinh, đổi tên, cấp mật khẩu tạm | Chỉ em do mình tạo | Không | Không |
-| Tạo, sửa, xoá lớp; giao và xoá bài | Chỉ lớp của mình | Không | Không |
-| Xem bài tập | Bài mình giao, tiến độ cả lớp | Bài của lớp mình, tiến độ của mình | Không |
-| Tạo tài khoản thầy, đặt lại mật khẩu thầy | Chỉ bằng lệnh trên máy giữ dữ liệu | Không | Không |
+| | Quản trị | Thầy | Học sinh | Chưa đăng nhập |
+|---|---|---|---|---|
+| Bấm giờ, CFOP, webcam lưu trên máy | Có | Có | Có | Có |
+| Đọc và ghi kết quả, công thức của chính mình | Có | Có | Có | Không |
+| Xem kết quả của học sinh | Mọi em, không sửa được | Chỉ em thuộc về mình, không sửa được | Không | Không |
+| Tạo học sinh, đổi tên, cấp mật khẩu tạm | Cho mọi thầy | Chỉ em thuộc về mình | Không | Không |
+| Tạo, sửa, xoá lớp; giao và xoá bài | Lớp của mọi thầy | Chỉ lớp của mình | Không | Không |
+| Xem bài tập | Mọi bài | Bài lớp mình, tiến độ cả lớp | Bài của lớp mình, tiến độ của mình | Không |
+| Xem mọi thầy; tạo thầy, đổi tên, cấp mật khẩu tạm | Có, trừ tài khoản quản trị | Không | Không | Không |
+| Cho và bỏ quyền quản trị, đặt lại mật khẩu quản trị | Chỉ bằng lệnh trên máy giữ dữ liệu | Không | Không | Không |
+
+Quản trị là thầy cô có thêm quyền, nên vẫn có lớp và học sinh riêng. Muốn làm ở lớp của thầy khác thì yêu cầu phải ghi rõ `?teacher=<mã>`; không ghi thì luôn là lớp của chính mình.
 
 Quyền được kiểm tra ba lần, không dựa vào giao diện:
 
-1. `app.ts`: mỗi đường dẫn khai báo vai trò được gọi, vai trò lấy từ bảng `users` chứ không từ trình duyệt.
-2. `classroom.ts`: mỗi việc của thầy kiểm tra lớp và học sinh đó có đúng là của thầy này. Của người khác thì trả lời "không tìm thấy".
+1. `app.ts`: mỗi đường dẫn khai báo vai trò được gọi, vai trò lấy từ bảng `users` chứ không từ trình duyệt. Chỉ quản trị dùng được `?teacher=`. Bỏ quyền quản trị thì có tác dụng ngay, không đợi đăng nhập lại.
+2. `classroom.ts`: mỗi việc kiểm tra lớp và học sinh đó có đúng là của thầy này, kể cả khi quản trị làm thay. Của người khác thì trả lời "không tìm thấy".
 3. `schema.sql`: `class_members` có hai khoá ngoại cùng mang `teacher_id`, nên không thể xếp học sinh vào lớp của thầy khác.
 
 ## Mật khẩu và đăng nhập
@@ -75,7 +78,7 @@ Quyền được kiểm tra ba lần, không dựa vào giao diện:
 - Khoá đăng nhập là 32 byte ngẫu nhiên trong cookie `HttpOnly`, `SameSite=Strict`; mã JavaScript của trang không đọc được. Cơ sở dữ liệu chỉ giữ mã băm của khoá. Hạn 12 giờ, hoặc 30 ngày nếu chọn nhớ đăng nhập.
 - Sai 5 lần liền trên một máy thì phải chờ 30 giây, sai tiếp thì chờ gấp đôi, tối đa 15 phút.
 - Mật khẩu tạm chỉ dùng để đặt mật khẩu mới. Đổi hoặc cấp lại mật khẩu thì mọi máy khác bị đăng xuất.
-- Không có email nên quên mật khẩu đi qua người thật: học sinh báo ở trang đăng nhập, thầy thấy và cấp mật khẩu tạm; thầy thì chạy `npm run teacher:password`.
+- Không có email nên quên mật khẩu đi qua người thật: học sinh báo ở trang đăng nhập, thầy thấy và cấp mật khẩu tạm; thầy thì báo quản trị; quản trị thì chạy `npm run teacher:password`.
 
 ## Đưa dữ liệu trong trình duyệt lên tài khoản
 
@@ -92,6 +95,11 @@ Giao diện (theme, ảnh nền, font, màu) không gửi lên, vì có thể l�
 ## Sửa bảng sau này
 
 Thêm một bước vào cuối `MIGRATIONS` trong `db.ts`; không sửa `schema.sql` khi đã có dữ liệu thật. Lần khởi động kế tiếp tự nâng cấp.
+
+| Phiên bản | Thay đổi |
+|---|---|
+| 1 | `schema.sql` |
+| 2 | Thêm cột `users.is_admin` |
 
 ## Sao lưu
 

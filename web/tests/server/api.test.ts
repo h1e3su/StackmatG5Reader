@@ -1,16 +1,20 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { createApi } from "../../server/app.ts";
 import { Auth, SHORT_LOGIN, toUsername } from "../../server/auth.ts";
 import { openDb, type Db } from "../../server/db.ts";
 import { hashPassword, passwordProblem, temporaryPassword, verifyPassword } from "../../server/password.ts";
-import type { Changes, Classroom, Homework, NewPassword, Pulled, StudentResults, User } from "../../src/models/account/api.ts";
+import type { AdminOverview, Changes, Classroom, Homework, NewPassword, Pulled, StudentResults, User } from "../../src/models/account/api.ts";
 
 const FAST = 10; // scrypt nhẹ cho bài kiểm tra; máy chủ thật dùng 17
 const TEACHER = "mat khau cua thay", STUDENT = "mat khau cua em";
 
-let db: Db, server: Server, base: string, clock: number;
+let db: Db, auth: Auth, server: Server, base: string, clock: number;
 
 /** Một trình duyệt: giữ cookie giữa các lần gọi. */
 class Browser {
@@ -39,8 +43,13 @@ async function newStudent(teacher: Browser, name: string, classId?: string): Pro
   const { body } = await teacher.call<NewPassword>("POST", "students", { name, classId });
   const browser = await signedIn(body.username, body.password);
   expect((await browser.call("POST", "password", { next: STUDENT })).status).toBe(200);
-  return { id: body.studentId, username: body.username, browser };
+  return { id: body.userId, username: body.username, browser };
 }
+/** Cho cô Hoa quyền quản trị rồi đăng nhập. */
+const signedInAdmin = async (): Promise<Browser> => {
+  auth.setAdmin("hoa", true);
+  return signedIn("hoa", TEACHER);
+};
 const newClass = async (teacher: Browser, name = "Lớp A"): Promise<string> => (await teacher.call<{ id: string }>("POST", "classes", { name })).body.id;
 const changes = (part: Partial<Changes>): Changes =>
   ({ sessions: [], removedSessions: [], solves: [], removedSolves: [], algs: {}, status: {}, custom: [], removedCustom: [], ...part });
@@ -55,7 +64,7 @@ beforeEach(async () => {
   clock = 1_800_000_000_000;
   db = openDb(":memory:");
   const options = { hashCost: FAST, now: () => clock };
-  const auth = new Auth(db, options);
+  auth = new Auth(db, options);
   await auth.addTeacher("Thầy Minh", "minh", TEACHER);
   await auth.addTeacher("Cô Hoa", "hoa", TEACHER);
   const api = createApi({ db, ...options });
@@ -210,7 +219,7 @@ describe("phân quyền", () => {
       if (path === "classroom" || path === "classes") continue;
       expect((await other.call(method, path, body)).status, `${method} ${path}`).toBe(404);
     }
-    expect((await other.call<Classroom>("GET", "classroom")).body).toEqual({ classes: [], students: [], homework: [] });
+    expect((await other.call<Classroom>("GET", "classroom")).body).toEqual({ teacher: { id: await idOf(other), name: "Cô Hoa" }, classes: [], students: [], homework: [] });
     const theirs = await newClass(other, "Lớp cô Hoa");
     expect((await other.call("PUT", `classes/${theirs}/students/${an.id}`)).status).toBe(404);
     await other.call("DELETE", `classes/${theirs}`);
@@ -231,6 +240,117 @@ describe("phân quyền", () => {
     await push(teacher, { sessions: [{ id: "s1", name: "Của thầy", position: 0 }], removedSolves: ["a"], solves: [solve("b", 7)] });
     const { body: own } = await pull(an.browser);
     expect(own.data?.sessions.list[0].solves.map((s) => [s.id, s.at])).toEqual([["a", 5], ["b", 6]]);
+  });
+});
+
+describe("quản trị", () => {
+  const ADMIN_ONLY = (teacherId: string): [method: string, path: string, body?: unknown][] =>
+    [["GET", "admin"], ["POST", "teachers", { name: "X" }], ["PATCH", `teachers/${teacherId}`, { name: "X" }], ["POST", `teachers/${teacherId}/password`, {}]];
+
+  test("chỉ quản trị gọi được, thầy cô thường không làm thay người khác", async () => {
+    const minh = await signedIn("minh", TEACHER), classId = await newClass(minh), an = await newStudent(minh, "An", classId);
+    const hoa = await signedIn("hoa", TEACHER), minhId = await idOf(minh), before = JSON.stringify(db.prepare("SELECT * FROM users").all());
+    for (const [method, path, body] of ADMIN_ONLY(minhId)) {
+      expect((await hoa.call(method, path, body)).status, `${method} ${path}`).toBe(403);
+      expect((await an.browser.call(method, path, body)).status, `${method} ${path}`).toBe(403);
+      expect((await new Browser().call(method, path, body)).status, `${method} ${path}`).toBe(401);
+    }
+    const instead: [string, string, unknown?][] = [["GET", "classroom"], ["POST", "students", { name: "X" }], ["DELETE", `classes/${classId}`],
+      ["GET", `students/${an.id}/results`], ["POST", `students/${an.id}/password`, {}]];
+    for (const [method, path, body] of instead) {
+      expect((await hoa.call(method, `${path}?teacher=${minhId}`, body)).status, `${method} ${path}`).toBe(403);
+      expect((await an.browser.call(method, `${path}?teacher=${minhId}`, body)).status, `${method} ${path}`).toBe(403);
+    }
+    expect(JSON.stringify(db.prepare("SELECT * FROM users").all())).toBe(before);
+  });
+  test("thấy mọi thầy cô và học sinh, không lộ mã băm mật khẩu", async () => {
+    const minh = await signedIn("minh", TEACHER), classId = await newClass(minh), an = await newStudent(minh, "An", classId), admin = await signedInAdmin();
+    await newStudent(admin, "Bình");
+    const { body } = await admin.call<AdminOverview>("GET", "admin");
+    expect(body.teachers.map((t) => [t.name, t.admin, t.classes, t.students])).toEqual([["Cô Hoa", true, 0, 1], ["Thầy Minh", false, 1, 1]]);
+    expect(body.students.map((s) => [s.name, s.teacherId])).toEqual([["An", await idOf(minh)], ["Bình", await idOf(admin)]]);
+    expect(JSON.stringify(body)).not.toMatch(/scrypt|password_hash/);
+    // Lớp của chính mình vẫn chỉ có học sinh của mình.
+    expect((await admin.call<Classroom>("GET", "classroom")).body.students.map((s) => s.name)).toEqual(["Bình"]);
+    expect((await admin.call("GET", `students/${an.id}/results`)).status).toBe(404);
+  });
+  test("làm thay được mọi việc ở lớp của thầy cô khác, nhưng không trộn học sinh giữa hai thầy cô", async () => {
+    const minh = await signedIn("minh", TEACHER), classId = await newClass(minh), an = await newStudent(minh, "An", classId), admin = await signedInAdmin();
+    const as = `?teacher=${await idOf(minh)}`;
+    await push(an.browser, { sessions: [{ id: "s1", name: "3x3", position: 0 }], solves: [solve("a", 5)] });
+    expect((await admin.call<Classroom>("GET", `classroom${as}`)).body).toMatchObject({ teacher: { name: "Thầy Minh" }, classes: [{ id: classId, studentIds: [an.id] }], students: [{ solves: 1 }] });
+    expect((await admin.call<StudentResults>("GET", `students/${an.id}/results${as}`)).body.sessions.list[0].solves).toHaveLength(1);
+    expect((await admin.call("PATCH", `classes/${classId}${as}`, { name: "Lớp mới" })).status).toBe(200);
+    expect((await admin.call("POST", `classes/${classId}/homework${as}`, { title: "Bài", solveCount: 5 })).status).toBe(200);
+    const { body: made } = await admin.call<NewPassword>("POST", `students${as}`, { name: "Chi", classId });
+    const { body: seen } = await minh.call<Classroom>("GET", "classroom");
+    expect([seen.classes[0].name, seen.homework[0].title, seen.students.map((s) => s.name)]).toEqual(["Lớp mới", "Bài", ["An", "Chi"]]);
+    expect(seen.classes[0].studentIds).toEqual([an.id, made.userId]);
+    const mine = await newStudent(admin, "Bình");
+    expect((await admin.call("PUT", `classes/${classId}/students/${mine.id}${as}`)).status).toBe(404);
+    expect((await admin.call("PUT", `classes/${classId}/students/${mine.id}`)).status).toBe(404);
+    // Mã lạ, hoặc mã của học sinh, không phải là thầy cô.
+    for (const id of ["khongco", an.id]) expect((await admin.call("GET", `classroom?teacher=${id}`)).status).toBe(404);
+  });
+  test("tạo thầy cô bằng mật khẩu tạm", async () => {
+    const admin = await signedInAdmin();
+    const { body: made } = await admin.call<NewPassword>("POST", "teachers", { name: "Nguyễn Văn Nam" });
+    expect(made.username).toBe("nguyenvannam");
+    const nam = new Browser();
+    expect((await nam.login(made.username, made.password)).body.user).toMatchObject({ role: "teacher", admin: false, mustChangePassword: true });
+    expect((await nam.call("GET", "classroom")).body).toMatchObject({ error: "must_change_password" });
+    await nam.call("POST", "password", { next: "mật khẩu của Nam" });
+    expect((await nam.call("GET", "classroom")).status).toBe(200);
+    expect((await nam.call("GET", "admin")).status).toBe(403);
+    expect((await admin.call("POST", "teachers", { name: "Khác", username: "minh" })).status).toBe(409);
+    expect((await admin.call("POST", "teachers", { name: " " })).status).toBe(400);
+  });
+  test("thầy cô quên mật khẩu thì quản trị cấp lại; tài khoản quản trị thì không ai sửa được ở web", async () => {
+    const minh = await signedIn("minh", TEACHER), minhId = await idOf(minh), admin = await signedInAdmin();
+    for (const username of ["minh", "hoa"]) await new Browser().call("POST", "forgot", { username });
+    const asked = async () => (await admin.call<AdminOverview>("GET", "admin")).body.teachers.map((t) => t.resetRequestedAt);
+    expect(await asked()).toEqual([null, clock]);
+    const { body } = await admin.call<NewPassword>("POST", `teachers/${minhId}/password`, {});
+    expect((await minh.call("GET", "classroom")).status).toBe(401);
+    expect((await new Browser().login("minh", TEACHER)).status).toBe(401);
+    expect((await new Browser().login("minh", body.password)).body.user.mustChangePassword).toBe(true);
+    expect(await asked()).toEqual([null, null]);
+    auth.setAdmin("minh", true);
+    for (const id of [minhId, await idOf(admin)]) {
+      expect((await admin.call("POST", `teachers/${id}/password`, {})).status).toBe(403);
+      expect((await admin.call("PATCH", `teachers/${id}`, { name: "X" })).status).toBe(403);
+    }
+  });
+  test("bỏ quyền thì mất ngay, không cần đăng nhập lại; học sinh không thành quản trị được", async () => {
+    const minh = await signedIn("minh", TEACHER), an = await newStudent(minh, "An"), admin = await signedInAdmin();
+    expect((await admin.call("GET", "admin")).status).toBe(200);
+    auth.setAdmin("hoa", false);
+    expect((await admin.call("GET", "admin")).status).toBe(403);
+    expect((await admin.call("GET", `classroom?teacher=${await idOf(minh)}`)).status).toBe(403);
+    expect((await admin.call("GET", "classroom")).status).toBe(200);
+    expect(() => auth.setAdmin(an.username, true)).toThrow("Không có tài khoản");
+    expect(() => db.prepare("UPDATE users SET is_admin = 1 WHERE username = ?").run(an.username)).toThrow(/CHECK/);
+  });
+  test("nâng cấp file dữ liệu cũ giữ nguyên mọi dòng", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "cubetimer-")), path = join(folder, "cu.db");
+    try {
+      const old = new DatabaseSync(path);
+      old.exec(readFileSync(new URL("../../server/schema.sql", import.meta.url), "utf8") + "; PRAGMA user_version = 1;");
+      const user = old.prepare("INSERT INTO users (id, role, teacher_id, username, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?, 'x', 0)");
+      user.run("t", "teacher", null, "thay", "Thầy");
+      user.run("s", "student", "t", "tro", "Trò");
+      old.exec(`INSERT INTO classes VALUES ('c', 't', 'Lớp', 0); INSERT INTO class_members VALUES ('c', 's', 't', 0);
+        INSERT INTO solve_sessions VALUES ('s', 'p', '3x3', 0); INSERT INTO solves VALUES ('s', 'a', 'p', 1, 0, '', 0)`);
+      old.close();
+      const count = (d: Db): unknown[] => ["users", "classes", "class_members", "solves"].map((t) => d.prepare(`SELECT count(*) AS n FROM ${t}`).get()?.n);
+      for (let i = 0; i < 2; i++) {
+        const now = openDb(path);
+        expect(count(now)).toEqual([2, 1, 1, 1]);
+        expect(now.prepare("SELECT sum(is_admin) AS n FROM users").get()?.n).toBe(0);
+        expect(now.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+        now.close();
+      }
+    } finally { rmSync(folder, { recursive: true, force: true }); }
   });
 });
 

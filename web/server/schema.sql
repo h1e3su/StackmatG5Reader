@@ -1,4 +1,5 @@
 -- Cơ sở dữ liệu của Cube Timer (SQLite), phiên bản 1. Giải thích và sơ đồ: DATABASE.md.
+-- Các phiên bản sau (ví dụ cột users.is_admin) nằm trong MIGRATIONS ở db.ts.
 -- Mọi thời điểm là mili giây kể từ 1970 (giống Date.now()), mọi thời gian giải là mili giây.
 -- Muốn sửa bảng khi đã có dữ liệu thật: thêm bước mới vào MIGRATIONS trong db.ts, đừng sửa file này.
 

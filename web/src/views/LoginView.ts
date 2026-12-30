@@ -16,7 +16,7 @@ const BUSY: Readonly<Record<LoginStep, string>> = {
 };
 const NO_ACCOUNT: Readonly<Record<Role, string>> = {
   student: "Chưa có tài khoản? Hãy hỏi thầy cô của bạn, thầy cô sẽ tạo cho bạn.",
-  teacher: "Chưa có tài khoản? Tài khoản thầy cô được tạo trên máy chạy web, bằng lệnh <code>npm run teacher:add</code>.",
+  teacher: "Chưa có tài khoản? Hãy hỏi quản trị viên. Tài khoản đầu tiên được tạo trên máy chạy web, bằng lệnh <code>npm run teacher:add</code>.",
 };
 const secret = (name: string, label: string, autocomplete: string): string =>
   `<div class="field"><span id="${name}-label">${label}</span><div class="secret">
@@ -109,13 +109,13 @@ export class LoginView {
     this.username = this.value("username").trim() || this.username;
     box.innerHTML = this.door === "student"
       ? `<p>Nhập tên đăng nhập rồi báo cho thầy cô. Thầy cô sẽ cấp cho bạn một mật khẩu tạm.</p>${username(this.username)}${submit("Báo cho thầy cô")}`
-      : `<p>Mật khẩu thầy cô được đặt lại ngay trên máy chạy web. Mở thư mục <code>web</code> trong cửa sổ lệnh rồi chạy:</p>
-         <p><code>npm run teacher:password</code></p><p class="soft">Kết quả và lớp học không bị ảnh hưởng.</p>`;
+      : `<p>Nhập tên đăng nhập rồi báo cho quản trị viên. Quản trị viên sẽ cấp cho bạn một mật khẩu tạm.</p>${username(this.username)}${submit("Báo cho quản trị viên")}
+         <p class="soft">Bạn là quản trị viên, hoặc web chưa có ai làm quản trị? Hãy mở thư mục <code>web</code> trên máy chạy web rồi chạy <code>npm run teacher:password</code>.</p>`;
   }
   showForgotSent(): void {
     this.setBusy(false);
     find("[data-door]", this.form).innerHTML =
-      `<p role="status" tabindex="-1"><strong>Đã báo.</strong> Nếu tên đăng nhập “${esc(this.username)}” đúng, thầy cô sẽ thấy lời nhắn ở trang lớp học và cấp mật khẩu tạm cho bạn.</p>`;
+      `<p role="status" tabindex="-1"><strong>Đã báo.</strong> Nếu tên đăng nhập “${esc(this.username)}” đúng, ${this.door === "student" ? "thầy cô sẽ thấy lời nhắn ở trang lớp học" : "quản trị viên sẽ thấy lời nhắn"} và cấp mật khẩu tạm cho bạn.</p>`;
     find("[role=status]", this.form).focus();
   }
 

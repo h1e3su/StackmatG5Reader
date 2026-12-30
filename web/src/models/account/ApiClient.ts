@@ -1,4 +1,4 @@
-import type { Changes, Classroom, ErrorBody, Homework, NewHomework, NewPassword, Pulled, Pushed, StudentResults, User } from "./api";
+import type { AdminOverview, Changes, Classroom, ErrorBody, Homework, NewHomework, NewPassword, Pulled, Pushed, StudentResults, User } from "./api";
 
 /** offline: không nối được máy chủ. signedOut: phiên đăng nhập đã hết. */
 export type ApiFailure = "offline" | "signedOut" | "refused" | "server";
@@ -50,16 +50,29 @@ export class ApiClient {
   push = (user: string, rev: number, changes: Changes): Promise<Pushed> => this.call("POST", "data", { user, rev, changes });
 
   homework = (): Promise<Homework[]> => this.call("GET", "homework");
-  classroom = (): Promise<Classroom> => this.call("GET", "classroom");
-  addClass = (name: string): Promise<{ id: string }> => this.call("POST", "classes", { name });
-  renameClass = (id: string, name: string): Promise<unknown> => this.call("PATCH", `classes/${at(id)}`, { name });
-  removeClass = (id: string): Promise<unknown> => this.call("DELETE", `classes/${at(id)}`);
-  join = (classId: string, studentId: string): Promise<unknown> => this.call("PUT", `classes/${at(classId)}/students/${at(studentId)}`);
-  leave = (classId: string, studentId: string): Promise<unknown> => this.call("DELETE", `classes/${at(classId)}/students/${at(studentId)}`);
-  addStudent = (name: string, username: string, classId: string | null): Promise<NewPassword> => this.call("POST", "students", { name, username, classId });
-  renameStudent = (id: string, name: string): Promise<unknown> => this.call("PATCH", `students/${at(id)}`, { name });
-  resetPassword = (id: string): Promise<NewPassword> => this.call("POST", `students/${at(id)}/password`, {});
-  results = (id: string): Promise<StudentResults> => this.call("GET", `students/${at(id)}/results`);
-  addHomework = (classId: string, homework: NewHomework): Promise<{ id: string }> => this.call("POST", `classes/${at(classId)}/homework`, homework);
-  removeHomework = (id: string): Promise<unknown> => this.call("DELETE", `homework/${at(id)}`);
+  /** Việc ở lớp học. @param teacher thầy cô mà quản trị đang làm thay, null là chính người đăng nhập */
+  teacher(teacher: string | null) {
+    const call = <T>(method: string, path: string, body?: unknown): Promise<T> =>
+      this.call(method, teacher === null ? path : `${path}?teacher=${at(teacher)}`, body);
+    return {
+      classroom: () => call<Classroom>("GET", "classroom"),
+      addClass: (name: string) => call<{ id: string }>("POST", "classes", { name }),
+      renameClass: (id: string, name: string) => call("PATCH", `classes/${at(id)}`, { name }),
+      removeClass: (id: string) => call("DELETE", `classes/${at(id)}`),
+      join: (classId: string, studentId: string) => call("PUT", `classes/${at(classId)}/students/${at(studentId)}`),
+      leave: (classId: string, studentId: string) => call("DELETE", `classes/${at(classId)}/students/${at(studentId)}`),
+      addStudent: (name: string, username: string, classId: string | null) => call<NewPassword>("POST", "students", { name, username, classId }),
+      renameStudent: (id: string, name: string) => call("PATCH", `students/${at(id)}`, { name }),
+      resetPassword: (id: string) => call<NewPassword>("POST", `students/${at(id)}/password`, {}),
+      results: (id: string) => call<StudentResults>("GET", `students/${at(id)}/results`),
+      addHomework: (classId: string, homework: NewHomework) => call<{ id: string }>("POST", `classes/${at(classId)}/homework`, homework),
+      removeHomework: (id: string) => call("DELETE", `homework/${at(id)}`),
+    };
+  }
+
+  admin = (): Promise<AdminOverview> => this.call("GET", "admin");
+  addTeacher = (name: string, username: string): Promise<NewPassword> => this.call("POST", "teachers", { name, username });
+  renameTeacher = (id: string, name: string): Promise<unknown> => this.call("PATCH", `teachers/${at(id)}`, { name });
+  resetTeacher = (id: string): Promise<NewPassword> => this.call("POST", `teachers/${at(id)}/password`, {});
 }
+export type TeacherApi = ReturnType<ApiClient["teacher"]>;

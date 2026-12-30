@@ -10,6 +10,10 @@ export type Row = Record<string, unknown>;
 /** Bước thứ n đưa cơ sở dữ liệu từ phiên bản n lên n + 1. Chỉ được thêm vào cuối. */
 const MIGRATIONS: readonly (() => string)[] = [
   () => readFileSync(new URL("./schema.sql", import.meta.url), "utf8"),
+  // Quản trị là thầy cô có thêm quyền. Thêm cột chứ không đổi cột role: đổi role phải dựng lại bảng users,
+  // mà xoá bảng cũ thì mọi thứ gắn với tài khoản mất theo.
+  () => `ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0
+    CHECK (is_admin = 0 OR (is_admin = 1 AND role = 'teacher'))`,
 ];
 
 /** @param path đường dẫn file, hoặc ":memory:" cho bài kiểm tra */

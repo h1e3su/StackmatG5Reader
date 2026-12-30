@@ -11,8 +11,9 @@ import { askText, confirmAction } from "../views/dialogs";
 import { askHomework, askStudents, showPasswords, type CaseChoice, type ReadLine } from "../views/homeworkDialog";
 import type { ToastView } from "../views/ToastView";
 
-/** Trang #class: lớp học với thầy, bài tập với học sinh. */
+/** Trang #class: lớp học với thầy, bài tập với học sinh. Quản trị mở lớp của thầy cô khác ở #teacher/<mã>. */
 export class ClassController {
+  private teacherId: string | null = null;
   private part: string | undefined;
   private studentId: string | undefined;
   private sessionId = "";
@@ -35,7 +36,7 @@ export class ClassController {
     view.bind({
       onRetry: () => void this.load(),
       onSignIn: () => this.signIn(location.hash),
-      onNewClass: () => void this.ask("Tạo lớp", "", "Tạo lớp", async (name) => { location.hash = `#class/${(await model.addClass(name)).id}`; }),
+      onNewClass: () => void this.ask("Tạo lớp", "", "Tạo lớp", async (name) => { location.hash = `${view.base}/${(await model.addClass(name)).id}`; }),
       onRenameClass: (id) => void this.ask("Đổi tên lớp", this.className(id), "Lưu", (name) => model.renameClass(id, name)),
       onRemoveClass: (id) => void this.confirm("Xoá lớp?",
         `Lớp “${this.className(id)}” và các bài đã giao sẽ mất hẳn. Tài khoản và kết quả của học sinh vẫn còn.`, "Xoá lớp", () => model.removeClass(id)),
@@ -56,8 +57,11 @@ export class ClassController {
     });
   }
 
-  /** Được gọi khi địa chỉ là #class, #class/<lớp> hoặc #class/student/<học sinh>. */
-  show(part: string | undefined, id: string | undefined): void {
+  /** Được gọi khi địa chỉ là #class, #class/<lớp> hoặc #class/student/<học sinh>; #teacher/<mã> cũng có các phần đó. */
+  show(teacherId: string | null, part: string | undefined, id: string | undefined): void {
+    this.teacherId = teacherId;
+    this.view.base = teacherId === null ? "#class" : `#teacher/${encodeURIComponent(teacherId)}`;
+    this.model.openTeacher(teacherId);
     this.part = part;
     this.studentId = part === "student" ? id : undefined;
     if (this.results?.student.id !== this.studentId) { this.results = null; this.sessionId = ""; }
@@ -78,7 +82,8 @@ export class ClassController {
       return;
     }
     this.results = null;
-    if (this.view.visible) this.show(this.part, this.studentId);
+    this.view.clear(); // trang đang ẩn cũng không được giữ tên học sinh của người trước
+    if (this.view.visible) this.show(this.teacherId, this.part, this.studentId);
     else if (user?.role === "student") void this.model.load().catch(() => { /* chỉ để nhắc ở trang CFOP */ });
   }
   private async load(): Promise<void> {
@@ -124,7 +129,7 @@ export class ClassController {
       else this.view.showLoading();
     } else if (classroom) {
       const known = this.part === NO_CLASS || classroom.classes.some((c) => c.id === this.part);
-      this.view.showClasses(classroom, known ? this.part! : classroom.classes[0]?.id ?? NO_CLASS);
+      this.view.showClasses(classroom, known ? this.part! : classroom.classes[0]?.id ?? NO_CLASS, this.teacherId !== null);
     } else this.view.showLoading();
   }
 

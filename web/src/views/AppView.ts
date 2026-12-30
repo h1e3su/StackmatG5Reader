@@ -1,7 +1,7 @@
 import { byId } from "./html";
 
-export type PageName = "timer" | "cfop" | "webcam" | "class" | "login";
-const TITLES: Readonly<Record<PageName, string>> = { timer: "Bấm giờ", cfop: "CFOP", webcam: "Webcam", class: "Lớp học và bài tập", login: "Đăng nhập" };
+export type PageName = "timer" | "cfop" | "webcam" | "class" | "admin" | "login";
+const TITLES: Readonly<Record<PageName, string>> = { timer: "Bấm giờ", cfop: "CFOP", webcam: "Webcam", class: "Lớp học và bài tập", admin: "Quản trị", login: "Đăng nhập" };
 
 /** Khung ngoài: thanh điều hướng, trang đang mở, cảnh báo lưu trữ. */
 export class AppView {
@@ -11,7 +11,7 @@ export class AppView {
     for (const name of Object.keys(TITLES)) byId(`page-${name}`).hidden = name !== page;
     document.body.classList.toggle("on-cfop", page === "cfop");
     document.querySelectorAll<HTMLElement>("[data-nav]").forEach((a) => {
-      if (a.dataset.nav === page) a.setAttribute("aria-current", "page");
+      if (a.dataset.nav?.split(" ").includes(page)) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
     document.title = `${TITLES[page]} · Cube Timer`;

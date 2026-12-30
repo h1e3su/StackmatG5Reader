@@ -12,6 +12,8 @@
     "preview": "vite preview",
     "teacher:add": "node --disable-warning=ExperimentalWarning server/teacher.ts add",
     "teacher:password": "node --disable-warning=ExperimentalWarning server/teacher.ts password",
+    "admin:add": "node --disable-warning=ExperimentalWarning server/teacher.ts admin",
+    "admin:remove": "node --disable-warning=ExperimentalWarning server/teacher.ts not-admin",
     "check": "tsc && tsc -p server && tsc -p tests/server",
     "test": "vitest run"
   },

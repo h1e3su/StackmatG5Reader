@@ -374,6 +374,7 @@ code { white-space: nowrap; font-family: var(--mono); font-size: .94em; backgrou
 .class-page :is(.soft, .empty) { color: var(--text-soft); }
 .class-page section { display: grid; gap: 12px; }
 .class-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+.class-head input { width: min(280px, 100%); }
 /* Trong khung thì chữ theo màu khung, không theo nền trang. */
 .panel, .assigned { --text: var(--ink); --text-soft: var(--soft); color: var(--ink); text-shadow: none; background: var(--panel); }
 .panel { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
@@ -412,7 +413,7 @@ textarea.mono { font-family: var(--mono); font-size: .94rem; }
   .class-page { padding: 14px 12px 60px; }
   .one-result { grid-template-columns: minmax(0, 1fr); }
   .students thead { display: none; }
-  .students tr { display: grid; grid-template-columns: 1fr auto; padding: 10px 0; }
+  .students tr { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; padding: 10px 0; }
   .class-page .students :is(th, td) { padding: 1px 0; }
   .class-page .students td:last-child { grid-column: 1 / -1; padding-top: 8px; }
   .students td .row { justify-content: flex-start; }

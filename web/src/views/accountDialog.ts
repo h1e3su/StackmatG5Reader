@@ -4,7 +4,7 @@ import type { SyncState } from "../models/account/SyncModel";
 import { openDialog } from "./dialogs";
 import { byId, esc } from "./html";
 
-const ROLE_LABEL: Readonly<Record<User["role"], string>> = { teacher: "Thầy cô", student: "Học sinh" };
+const roleLabel = ({ role, admin }: User): string => (admin ? "Quản trị viên" : role === "teacher" ? "Thầy cô" : "Học sinh");
 export type AccountAction = "signIn" | "import" | "password" | "logout" | "";
 
 function syncText(state: SyncState, pending: number, problem: string): string {
@@ -23,7 +23,7 @@ export const extrasText = ({ solves, algs }: LocalExtras): string =>
 export async function showAccount(user: User, state: SyncState, pending: number, problem: string, extras: LocalExtras): Promise<AccountAction> {
   const left = extrasText(extras), expired = state === "signedOut";
   const { action } = await openDialog(
-    `<h2>${esc(user.name)}</h2><p class="soft">${ROLE_LABEL[user.role]}, tên đăng nhập ${esc(user.username)}</p>
+    `<h2>${esc(user.name)}</h2><p class="soft">${roleLabel(user)}, tên đăng nhập ${esc(user.username)}</p>
      <p>${syncText(state, pending, problem)}</p>
      ${left ? `<div class="setup"><p>Trên máy này có ${left} từ lúc chưa đăng nhập, chưa có trong tài khoản.</p><button value="import">Đưa vào tài khoản</button></div>` : ""}
      <div class="row end">${expired ? "" : `<button value="password">Đổi mật khẩu</button>`}<button value="logout">Đăng xuất</button>
@@ -42,12 +42,14 @@ export async function askImport(user: User, extras: LocalExtras): Promise<boolea
 /** Nút tài khoản và mục lớp học trên thanh điều hướng. */
 export function renderAccountBar(user: User | null, newcomer: boolean, expired: boolean): void {
   const label = expired ? "Đăng nhập lại" : user ? user.name : newcomer ? "Đặt mật khẩu" : "Đăng nhập";
-  const button = byId("open-account"), nav = byId("nav-class");
+  const button = byId("open-account"), nav = byId<HTMLAnchorElement>("nav-class");
   byId("account-name").textContent = label;
-  button.title = user ? `${user.name}, ${ROLE_LABEL[user.role]}` : label;
+  button.title = user ? `${user.name}, ${roleLabel(user)}` : label;
   button.classList.toggle("alert", expired);
   nav.hidden = !user;
-  nav.textContent = user?.role === "teacher" ? "Lớp học" : "Bài tập";
+  // Quản trị mở lớp của chính mình từ trang quản trị, nên thanh trên không cần thêm mục.
+  nav.textContent = user?.admin ? "Quản trị" : user?.role === "teacher" ? "Lớp học" : "Bài tập";
+  nav.href = user?.admin ? "#admin" : "#class";
 }
 export const onOpenAccount = (open: () => void): void =>
   byId("open-account").addEventListener("click", (e) => {

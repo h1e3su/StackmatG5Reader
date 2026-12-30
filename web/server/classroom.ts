@@ -1,6 +1,6 @@
 /**
- * Lớp, học sinh và bài tập. Mọi hàm nhận teacherId của người đang đăng nhập và tự kiểm tra quyền:
- * thầy chỉ đụng được tới lớp của mình và học sinh có teacher_id là mình.
+ * Lớp, học sinh và bài tập. Mọi hàm nhận teacherId và tự kiểm tra quyền: chỉ đụng được tới lớp của thầy cô này
+ * và học sinh có teacher_id là thầy cô này. Ai được dùng teacherId nào thì app.ts quyết định.
  */
 import type { ClassInfo, Classroom, Homework, NewPassword, StudentInfo, StudentResults } from "../src/models/account/api.ts";
 import type { Auth } from "./auth.ts";
@@ -41,17 +41,22 @@ export class ClassroomStore {
     const members = new Map(classes.map((c) => [c.id, c.studentIds]));
     for (const m of this.db.prepare("SELECT class_id, student_id FROM class_members WHERE teacher_id = ? ORDER BY joined_at, rowid").all(teacherId))
       members.get(String(m.class_id))?.push(String(m.student_id));
-    const students = this.db.prepare(`
-      SELECT u.id, u.name, u.username, u.must_change_password, u.reset_requested_at,
+    const teacher = { id: teacherId, name: String(this.db.prepare("SELECT name FROM users WHERE id = ?").get(teacherId)?.name) };
+    return { teacher, classes, students: this.students(teacherId), homework: this.homework("c.teacher_id = ?", teacherId) };
+  }
+  /** @param teacherId null là học sinh của mọi thầy cô, chỉ dành cho quản trị */
+  students(teacherId: string | null): StudentInfo[] {
+    return this.db.prepare(`
+      SELECT u.id, u.teacher_id, u.name, u.username, u.must_change_password, u.reset_requested_at,
         (SELECT count(*) FROM solves s WHERE s.user_id = u.id) AS solves,
         (SELECT max(solved_at) FROM solves s WHERE s.user_id = u.id) AS last
-      FROM users u WHERE u.teacher_id = ?`).all(teacherId)
+      FROM users u WHERE u.role = 'student' AND (? IS NULL OR u.teacher_id = ?)`).all(teacherId, teacherId)
       .map((s): StudentInfo => ({
-        id: String(s.id), name: String(s.name), username: String(s.username), mustChangePassword: s.must_change_password === 1,
-        resetRequestedAt: numberOrNull(s.reset_requested_at), solves: Number(s.solves), lastSolveAt: numberOrNull(s.last),
+        id: String(s.id), teacherId: String(s.teacher_id), name: String(s.name), username: String(s.username),
+        mustChangePassword: s.must_change_password === 1, resetRequestedAt: numberOrNull(s.reset_requested_at),
+        solves: Number(s.solves), lastSolveAt: numberOrNull(s.last),
       }))
       .sort((a, b) => a.name.localeCompare(b.name, "vi"));
-    return { classes, students, homework: this.homework("c.teacher_id = ?", teacherId) };
   }
   results(teacherId: string, studentId: string): StudentResults {
     const s = this.ownStudent(teacherId, studentId);
@@ -82,9 +87,9 @@ export class ClassroomStore {
     const title = name(v.name, "tên học sinh", 60), username = text(v.username ?? "", "tên đăng nhập", 60).trim().toLowerCase();
     const classId = v.classId === null || v.classId === undefined ? null : text(v.classId, "lớp", 40);
     if (classId) this.ownClass(teacherId, classId);
-    const { user, password } = await this.auth.addStudent(teacherId, title, username);
-    if (classId) this.join(teacherId, classId, user.id);
-    return { studentId: user.id, name: user.name, username: user.username, password };
+    const made = await this.auth.invite(teacherId, title, username);
+    if (classId) this.join(teacherId, classId, made.userId);
+    return made;
   }
   renameStudent(teacherId: string, studentId: string, raw: unknown): void {
     this.ownStudent(teacherId, studentId);
@@ -92,7 +97,7 @@ export class ClassroomStore {
   }
   async resetPassword(teacherId: string, studentId: string): Promise<NewPassword> {
     const s = this.ownStudent(teacherId, studentId);
-    return { studentId, name: String(s.name), username: String(s.username), password: await this.auth.resetPassword(studentId) };
+    return { userId: studentId, name: String(s.name), username: String(s.username), password: await this.auth.resetPassword(studentId) };
   }
   join(teacherId: string, classId: string, studentId: string): void {
     this.ownClass(teacherId, classId);

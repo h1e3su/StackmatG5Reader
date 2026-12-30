@@ -227,9 +227,9 @@ describe("đăng nhập và đăng xuất trên máy dùng chung", () => {
   });
   test("mật khẩu tạm: chưa mở dữ liệu cho tới khi đặt mật khẩu mới", async () => {
     const teacherId = String(db.prepare("SELECT id FROM users WHERE username = 'minh'").get()?.id);
-    const { user, password } = await auth.addStudent(teacherId, "An", "");
+    const { username, password } = await auth.invite(teacherId, "An", "");
     const m = new Machine(), { account } = m.page;
-    await account.login(user.username, password, false);
+    await account.login(username, password, false);
     expect([account.user, account.newcomer?.name]).toEqual([null, "An"]);
     expect((await m.reload()).account.newcomer?.name).toBe("An");
     await m.page.account.changePassword("", "mật khẩu của An");

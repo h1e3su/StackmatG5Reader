@@ -5,6 +5,8 @@ export type Role = "teacher" | "student";
 export interface User {
   id: string;
   role: Role;
+  /** Quản trị là thầy cô có thêm quyền: thấy và làm được việc của mọi thầy cô. */
+  admin: boolean;
   username: string;
   name: string;
   /** Đang dùng mật khẩu tạm; máy chủ từ chối mọi việc khác cho tới khi đổi. */
@@ -89,6 +91,7 @@ export interface ClassInfo {
 }
 export interface StudentInfo {
   id: string;
+  teacherId: string;
   name: string;
   username: string;
   mustChangePassword: boolean;
@@ -98,13 +101,14 @@ export interface StudentInfo {
 }
 /** Mọi thứ một thầy thấy ở trang lớp học. */
 export interface Classroom {
+  teacher: { id: string; name: string };
   classes: ClassInfo[];
   students: StudentInfo[];
   homework: Homework[];
 }
 /** Mật khẩu tạm chỉ xuất hiện đúng một lần, trong câu trả lời này. */
 export interface NewPassword {
-  studentId: string;
+  userId: string;
   name: string;
   username: string;
   password: string;
@@ -114,4 +118,21 @@ export interface StudentResults {
   sessions: SessionData;
   learning: number;
   done: number;
+}
+
+// ---------- Quản trị ----------
+export interface TeacherInfo {
+  id: string;
+  name: string;
+  username: string;
+  admin: boolean;
+  mustChangePassword: boolean;
+  resetRequestedAt: number | null;
+  classes: number;
+  students: number;
+}
+export interface AdminOverview {
+  teachers: TeacherInfo[];
+  /** Học sinh của mọi thầy cô. */
+  students: StudentInfo[];
 }

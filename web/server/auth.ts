@@ -1,6 +1,6 @@
 /** Tài khoản, phiên đăng nhập và chặn dò mật khẩu. */
 import { createHash, randomBytes } from "node:crypto";
-import type { Role, User } from "../src/models/account/api.ts";
+import type { NewPassword, Role, User } from "../src/models/account/api.ts";
 import { newId, transaction, type Db } from "./db.ts";
 import { badRequest, HttpError } from "./errors.ts";
 import { HASH_COST, hashPassword, passwordProblem, temporaryPassword, verifyPassword } from "./password.ts";
@@ -29,9 +29,9 @@ export const toUsername = (name: string): string =>
   name.toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[^a-z0-9]/g, "").slice(0, 24).padEnd(3, "0").replace(/^0+$/, "hocsinh");
 const hashToken = (token: string): string => createHash("sha256").update(token).digest("base64url");
 
-const USER_COLUMNS = "u.id, u.role, u.username, u.name, u.must_change_password";
+const USER_COLUMNS = "u.id, u.role, u.is_admin, u.username, u.name, u.must_change_password";
 const toUser = (r: Record<string, unknown>): User => ({
-  id: String(r.id), role: r.role as Role, username: String(r.username), name: String(r.name), mustChangePassword: r.must_change_password === 1,
+  id: String(r.id), role: r.role as Role, admin: r.is_admin === 1, username: String(r.username), name: String(r.name), mustChangePassword: r.must_change_password === 1,
 });
 
 export class Auth {
@@ -123,10 +123,10 @@ export class Auth {
     this.db.prepare("UPDATE users SET password_hash = ?, must_change_password = ?, reset_requested_at = NULL WHERE id = ?").run(hash, temporary ? 1 : 0, userId);
     this.db.prepare("DELETE FROM logins WHERE user_id = ?").run(userId);
   }
-  /** Báo thầy là học sinh quên mật khẩu. Không cho biết tên đăng nhập có thật hay không. */
+  /** Học sinh báo thầy cô, thầy cô báo quản trị. Quản trị quên thì chỉ có lệnh ở máy chủ. Không cho biết tên đăng nhập có thật hay không. */
   requestReset(username: string, address: string): void {
     this.countTry(`reset:${address}`, 20);
-    this.db.prepare("UPDATE users SET reset_requested_at = ? WHERE username = ? AND role = 'student'").run(this.now(), cleanUsername(username));
+    this.db.prepare("UPDATE users SET reset_requested_at = ? WHERE username = ? AND is_admin = 0").run(this.now(), cleanUsername(username));
   }
 
   // ---------- Tạo tài khoản ----------
@@ -135,15 +135,24 @@ export class Auth {
     if (problem) throw badRequest(problem);
     return this.insert("teacher", null, name, username, await hashPassword(password, this.cost), false);
   }
-  /** Để trống username thì suy ra từ tên. Trả về mật khẩu tạm, chỉ có ở đây. */
-  async addStudent(teacherId: string, name: string, username: string): Promise<{ user: User; password: string }> {
+  /**
+   * Tạo tài khoản với mật khẩu tạm, chỉ có ở câu trả lời này. Để trống username thì suy ra từ tên.
+   * @param teacherId thầy cô của học sinh, hoặc null để tạo thầy cô
+   */
+  async invite(teacherId: string | null, name: string, username: string): Promise<NewPassword> {
     const password = temporaryPassword(), hash = await hashPassword(password, this.cost);
-    return { user: this.insert("student", teacherId, name, username || this.freeUsername(name), hash, true), password };
+    const user = this.insert(teacherId === null ? "teacher" : "student", teacherId, name, username || this.freeUsername(name), hash, true);
+    return { userId: user.id, name: user.name, username: user.username, password };
+  }
+  /** Chỉ lệnh ở máy chủ gọi được: trên web không ai tự cho mình hay cho người khác quyền quản trị. */
+  setAdmin(username: string, admin: boolean): void {
+    const { changes } = this.db.prepare("UPDATE users SET is_admin = ?, reset_requested_at = NULL WHERE username = ? AND role = 'teacher'").run(admin ? 1 : 0, username);
+    if (!changes) throw badRequest("Không có tài khoản thầy cô nào tên này.");
   }
   private insert(role: Role, teacherId: string | null, name: string, username: string, hash: string, temporary: boolean): User {
     if (!isUsername(username)) throw badRequest("Tên đăng nhập dài 3 đến 30 ký tự, chỉ gồm chữ không dấu, số, dấu chấm và gạch.");
     if (this.taken(username)) throw new HttpError(409, "username_taken", `Tên đăng nhập “${username}” đã có người dùng.`);
-    const user: User = { id: newId(), role, username, name, mustChangePassword: temporary };
+    const user: User = { id: newId(), role, admin: false, username, name, mustChangePassword: temporary };
     this.db.prepare("INSERT INTO users (id, role, teacher_id, username, name, password_hash, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run(user.id, role, teacherId, username, name, hash, temporary ? 1 : 0, this.now());
     return user;
