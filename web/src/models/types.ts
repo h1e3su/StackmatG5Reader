@@ -47,8 +47,10 @@ export interface Look {
   color: string;
   /** Màu thứ hai khi nền là chuyển màu. */
   color2: string;
-  /** Ảnh nền đã thu nhỏ, dạng data URL. */
+  /** Ảnh nền đã thu nhỏ, dạng data URL. Với ảnh động thì đây là hình đầu tiên. */
   image: string;
+  /** Mã file ảnh động trong AnimationStore; rỗng nếu ảnh nền là ảnh tĩnh. */
+  animation: string;
   /** Độ sáng trung bình của ảnh, 0 tới 1, để chọn màu chữ. */
   imageLight: number;
   /** Phủ đen lên ảnh, tính bằng phần trăm. */
@@ -61,8 +63,6 @@ export interface Look {
   textFont: TextFont;
   accent: string;
   digits: string;
-  screen: string;
-  body: string;
   text: string;
 }
 

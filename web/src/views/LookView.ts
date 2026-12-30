@@ -1,4 +1,4 @@
-import { accentInk, backdropInk, DEFAULT_LOOK, digitInk } from "../models/look";
+import { accentInk, backdropInk, DEFAULT_LOOK, digitInk, glowAround, signalInks } from "../models/look";
 import type { DigitFont, Look, TextFont } from "../models/types";
 import { byId, esc } from "./html";
 import { lcdSvg } from "./lcdSvg";
@@ -14,7 +14,10 @@ export class LookView {
   private readonly backdrop = byId("backdrop");
   private readonly dark = matchMedia("(prefers-color-scheme: dark)");
   private look: Look = DEFAULT_LOOK;
+  /** Địa chỉ ảnh đang làm nền; rỗng nếu nền không phải ảnh. */
   private image = "";
+  /** Địa chỉ của ảnh động đang chạy. */
+  private movie = "";
 
   constructor() {
     this.dark.addEventListener("change", () => this.apply(this.look));
@@ -29,24 +32,29 @@ export class LookView {
     this.look = look;
     this.root.dataset.theme = look.theme !== "auto" ? look.theme : this.dark.matches ? "dark" : "light";
     this.paintBackdrop(look);
-    const ink = backdropInk(look);
+    const ink = backdropInk(look), { hold, go } = signalInks(look);
     for (const name of ["--text", "--text-soft", "--text-ok", "--text-alert"]) this.set(name, ink);
     this.set("--press", look.accent);
     this.set("--on-press", accentInk(look));
     this.set("--web-font", look.webFont === "sans" ? "" : FAMILIES[look.webFont]);
     this.set("--text-font", look.textFont === "mono" ? "" : FAMILIES[look.textFont]);
     this.set("--digit-font", look.digitFont === "custom" && look.fontName ? `"${look.fontName}", var(--sans)` : FAMILIES[look.digitFont]);
-    this.set("--lcd", look.screen);
-    this.set("--lcd-ink", digitInk(look));
-    this.set("--body", look.body);
-    this.set("--body-edge", look.body && `color-mix(in srgb, ${look.body} 55%, black)`);
-    this.set("--pad", look.body && `color-mix(in srgb, ${look.body} 80%, white)`);
+    this.set("--digit-ink", digitInk(look));
+    this.set("--hold", hold);
+    this.set("--go", go);
+  }
+  /** Chạy ảnh động thay cho hình tĩnh. null: trở lại hình tĩnh. */
+  playBackdrop(file: Blob | null): void {
+    const old = this.movie;
+    this.movie = file ? URL.createObjectURL(file) : "";
+    this.paintBackdrop(this.look);
+    if (old) URL.revokeObjectURL(old);
   }
 
   private paintBackdrop(look: Look): void {
     const photo = look.backdrop === "image" && look.image !== "", { style } = this.backdrop;
     // Chỉ gán ảnh khi nó đổi: kéo thanh làm tối mà giải mã lại ảnh mỗi lần thì bị giật.
-    const image = photo ? look.image : "";
+    const image = photo ? this.movie || look.image : "";
     if (image !== this.image) style.backgroundImage = image && `url("${image}")`;
     this.image = image;
     if (!photo) style.backgroundImage = look.backdrop === "gradient" ? `linear-gradient(160deg, ${look.color}, ${look.color2})` : look.backdrop === "color" ? "none" : "";
@@ -54,8 +62,8 @@ export class LookView {
     style.setProperty("--dim", photo ? `${look.dim}%` : "0%");
     style.setProperty("--blur", photo ? `${look.blur}px` : "0px");
     this.root.toggleAttribute("data-scene", photo || look.backdrop === "gradient");
-    // Ảnh có chỗ sáng chỗ tối: viền mờ ngược màu giữ cho chữ luôn đọc được.
-    this.set("--text-glow", photo ? `0 0 6px ${backdropInk(look) === "#FFFFFF" ? "rgb(0 0 0 / .8)" : "rgb(255 255 255 / .8)"}` : "");
+    this.set("--text-glow", photo ? glowAround(backdropInk(look)) : "");
+    this.set("--digit-glow", photo ? `drop-shadow(${glowAround(digitInk(look))})` : "");
   }
   private set(name: string, value: string): void {
     if (value) this.root.style.setProperty(name, value);

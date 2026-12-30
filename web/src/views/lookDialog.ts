@@ -1,23 +1,23 @@
-import { cleanFontName, cleanLook, DEFAULT_LOOK, DIGIT_FONTS, GRADIENTS, MAX_BLUR, MAX_DIM, TEXT_FONTS, THEMES, WEB_FONTS, withTheme } from "../models/look";
+import { cleanFontName, cleanLook, DEFAULT_LOOK, DIGIT_FONTS, GRADIENTS, MAX_ANIMATION_MB, MAX_BLUR, MAX_DIM, TEXT_FONTS, THEMES, WEB_FONTS, withTheme } from "../models/look";
 import type { Backdrop, DigitFont, Look, TextFont, ThemeId } from "../models/types";
-import { readBackground } from "./backgroundImage";
+import { isAnimated, readBackground } from "./backgroundImage";
 import { openDialog } from "./dialogs";
 import { byId, find } from "./html";
 import { hasFont } from "./LookView";
 
-const BACKDROPS: readonly [Backdrop, string][] = [["theme", "Theo theme"], ["color", "Màu"], ["gradient", "Chuyển màu"], ["image", "Ảnh"]];
+const BACKDROPS: readonly [Backdrop, string][] = [["theme", "Theo theme"], ["color", "Màu"], ["gradient", "Chuyển màu"], ["image", "Ảnh, GIF"]];
 const FONT_LABELS: Readonly<Record<DigitFont | TextFont, string>> = {
   lcd: "LCD như Stackmat", sans: "Không chân", mono: "Đều nét", serif: "Có chân", din: "Biển báo (DIN)", custom: "Font khác trên máy…",
 };
-type ColorKey = "accent" | "text" | "digits" | "screen" | "body";
+type ColorKey = "accent" | "text" | "digits";
 /** Tên, và biến CSS cho biết màu đang dùng khi để theo theme. */
 const COLORS: Readonly<Record<ColorKey, readonly [string, string]>> = {
   accent: ["Màu nhấn", "--press"], text: ["Chữ trên nền", "--text"],
-  digits: ["Số", "--lcd-ink"], screen: ["Màn hình số", "--lcd"], body: ["Thân timer", "--body"],
+  digits: ["Màu số", "--digit-ink"],
 };
 
 const picture = (theme: string): string =>
-  `<span class="theme-pic" data-theme="${theme}"><span class="theme-lcd">9.87</span><i></i></span>`;
+  `<span class="theme-pic" data-theme="${theme}"><span class="theme-time">9.87</span><i></i></span>`;
 const themeCard = ([id, name]: readonly [ThemeId, string]): string =>
   `<label class="theme"><input type="radio" name="theme" value="${id}">
      <span class="theme-pics" aria-hidden="true">${id === "auto" ? picture("light") + picture("dark") : picture(id)}</span><span>${name}</span></label>`;
@@ -31,8 +31,9 @@ const slider = (name: string, label: string, max: number, step: number): string 
 /**
  * Bảng chọn giao diện nằm cạnh trang; mỗi thay đổi hiện ngay lên trang qua preview.
  * Trả về giao diện cuối cùng; bấm "Bỏ thay đổi" thì trả về cái đang có.
+ * keepAnimation cất file ảnh động và trả về mã của nó.
  */
-export async function askLook(current: Look, preview: (look: Look) => void): Promise<Look> {
+export async function askLook(current: Look, preview: (look: Look) => void, keepAnimation: (file: Blob) => Promise<string>): Promise<Look> {
   let draft: Look = { ...current };
   const onTimer = !byId("page-timer").hidden;
   const { action } = await openDialog(
@@ -56,7 +57,7 @@ export async function askLook(current: Look, preview: (look: Look) => void): Pro
        ${fontField("digitFont", "Font số", DIGIT_FONTS)}
        <label class="field" data-for="custom"><span>Tên font đã cài trên máy</span><input name="fontName" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Ví dụ: Impact"><span id="look-font-note" role="status"></span></label>
        ${fontField("textFont", "Font scramble", TEXT_FONTS)}
-       ${colorRow("digits")}${colorRow("screen")}${colorRow("body")}` : `<p class="soft">Mở bảng này ở trang Bấm giờ để chỉnh font và màu của đồng hồ.</p>`}</section>
+       ${colorRow("digits")}` : `<p class="soft">Mở bảng này ở trang Bấm giờ để chỉnh font và màu của đồng hồ.</p>`}</section>
      <button type="button" class="link" id="look-reset">Đưa tất cả về mặc định</button>`,
     (dialog) => {
       const control = <T extends HTMLElement = HTMLInputElement>(name: string): T | null => dialog.querySelector<T>(`[name="${name}"]`);
@@ -84,7 +85,7 @@ export async function askLook(current: Look, preview: (look: Look) => void): Pro
           e.hidden = !wanted.includes(mode) && !(wanted.includes("custom") && draft.digitFont === "custom");
         });
         find("#look-color-name", dialog).textContent = mode === "gradient" ? "Màu trên" : "Màu nền";
-        find("#look-pick", dialog).textContent = draft.image ? "Đổi ảnh" : "Chọn ảnh";
+        find("#look-pick", dialog).textContent = draft.image ? "Đổi ảnh khác" : "Chọn ảnh hoặc GIF";
         const fontNote = dialog.querySelector("#look-font-note");
         if (fontNote) fontNote.textContent = !draft.fontName || hasFont(draft.fontName) ? "" : "Máy này không có font tên như vậy, web sẽ dùng font mặc định.";
         find<HTMLButtonElement>("#look-undo", dialog).disabled = JSON.stringify(draft) === JSON.stringify(current);
@@ -110,8 +111,16 @@ export async function askLook(current: Look, preview: (look: Look) => void): Pro
         if (!file) return;
         note.textContent = "Đang đọc ảnh…";
         const read = await readBackground(file);
-        note.textContent = read ? "" : "File này không phải ảnh đọc được.";
-        if (read) show({ ...draft, ...read, backdrop: "image" });
+        let animation = "", problem = "";
+        if (!read) problem = "File này không phải ảnh đọc được.";
+        else if (await isAnimated(file)) {
+          if (file.size > MAX_ANIMATION_MB * 1e6) problem = `Ảnh động này nặng hơn ${MAX_ANIMATION_MB} MB nên chỉ dùng hình đầu tiên.`;
+          else try { animation = await keepAnimation(file); }
+          catch { problem = "Trình duyệt không lưu được ảnh động nên chỉ dùng hình đầu tiên."; }
+        }
+        if (!dialog.open) return; // đã đóng bảng trong lúc đọc
+        note.textContent = problem;
+        if (read) show({ ...draft, ...read, animation, backdrop: "image" });
       };
       const fontName = control("fontName");
       if (fontName) fontName.value = draft.fontName;

@@ -76,8 +76,9 @@ Bấm **Giao diện** ở thanh trên. Bảng chọn nằm cạnh trang và mỗ
 
 - **Theme:** 13 bộ màu cho cả web, hoặc Theo máy để tự đổi sáng tối. Chọn theme khác thì các màu tự chọn được bỏ, ảnh nền và font vẫn giữ.
 - **Nền:** theo theme, một màu, chuyển màu, hoặc ảnh của bạn (làm tối và làm mờ được). Nền phủ mọi trang. Ảnh được thu nhỏ rồi lưu trong trình duyệt, không gửi đi đâu.
+- **Ảnh động:** GIF và WebP động chạy được làm nền, tối đa 30 MB. File sao lưu chỉ mang theo hình đầu tiên, nên khôi phục ở máy khác thì phải chọn lại file.
 - **Chữ và màu:** font chữ của web, màu nhấn của nút, màu chữ nằm trên nền. Không chọn màu chữ thì web tự lấy đen hoặc trắng cho dễ đọc.
-- **Đồng hồ** (mở bảng ở trang Bấm giờ): font số, font scramble, màu số, màn hình số và thân timer.
+- **Đồng hồ** (mở bảng ở trang Bấm giờ): font số, font scramble và màu số. Số nằm thẳng trên nền, không có khung timer.
 - Lúc đặt tay và lúc sẵn sàng, số vẫn chuyển đỏ và xanh như cũ.
 - Giao diện nằm trong file sao lưu ở Cài đặt. Đăng nhập thì giao diện vẫn ở lại trên từng máy, không gửi lên tài khoản.
 

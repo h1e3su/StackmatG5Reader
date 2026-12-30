@@ -16,6 +16,12 @@ function draw(source: ImageBitmap, width: number, height: number): CanvasRenderi
   return pen;
 }
 
+/** GIF, hoặc WebP có bật cờ chuyển động. Vẽ lại lên canvas thì chỉ còn một hình, nên phải giữ file gốc. */
+export async function isAnimated(file: Blob): Promise<boolean> {
+  const head = String.fromCharCode(...new Uint8Array(await file.slice(0, 21).arrayBuffer()));
+  return /^GIF8[79]a/.test(head) || (/^RIFF[^]{4}WEBPVP8X/.test(head) && (head.charCodeAt(20) & 2) !== 0);
+}
+
 /** Thu nhỏ ảnh cho vừa chỗ lưu và đo độ sáng trung bình. null: không đọc được ảnh. */
 export async function readBackground(file: File): Promise<{ image: string; imageLight: number } | null> {
   let source: ImageBitmap;

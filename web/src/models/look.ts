@@ -14,8 +14,8 @@ export const GRADIENTS: readonly (readonly [string, string])[] = [
   ["#1F1C2C", "#5E5A78"], ["#FFE3B3", "#FFB48A"], ["#D9F2E6", "#A8D8EA"], ["#FAD4E4", "#CDB9F0"],
 ];
 export const DEFAULT_LOOK: Readonly<Look> = {
-  theme: "auto", backdrop: "theme", color: "#1F3A5F", color2: "#7B3FA0", image: "", imageLight: 0, dim: 30, blur: 0,
-  webFont: "sans", digitFont: "lcd", fontName: "", textFont: "mono", accent: "", digits: "", screen: "", body: "", text: "",
+  theme: "auto", backdrop: "theme", color: "#1F3A5F", color2: "#7B3FA0", image: "", animation: "", imageLight: 0, dim: 30, blur: 0,
+  webFont: "sans", digitFont: "lcd", fontName: "", textFont: "mono", accent: "", digits: "", text: "",
 };
 export const DIGIT_FONTS: readonly DigitFont[] = ["lcd", "sans", "mono", "serif", "din", "custom"];
 export const TEXT_FONTS: readonly TextFont[] = ["mono", "sans", "serif", "din"];
@@ -25,6 +25,8 @@ export const MAX_DIM = 80;
 export const MAX_BLUR = 24;
 /** Ảnh nằm chung chỗ lưu với kết quả (khoảng 5 triệu ký tự), nên phải giữ nhỏ. */
 export const MAX_IMAGE_CHARS = 1_200_000;
+/** Ảnh động nặng hơn mức này thì trình duyệt giải mã không kịp và ngốn nhiều bộ nhớ. */
+export const MAX_ANIMATION_MB = 30;
 
 const pick = <T>(list: readonly T[], v: unknown, otherwise: T): T => list.find((x) => x === v) ?? otherwise;
 const themeOf = (v: unknown): ThemeId | undefined => THEMES.find(([id]) => id === v)?.[0];
@@ -46,18 +48,19 @@ export function cleanLook(raw: Readonly<Record<string, unknown>>, oldTheme?: unk
     backdrop: backdrop === "image" && !picture ? "theme" : backdrop,
     color: color(raw.color, d.color), color2: color(raw.color2, d.color2),
     image: picture,
+    animation: picture && typeof raw.animation === "string" && /^[a-z0-9]{1,20}$/.test(raw.animation) ? raw.animation : "",
     imageLight: between(raw.imageLight, 1, d.imageLight),
     dim: between(raw.dim, MAX_DIM, d.dim), blur: between(raw.blur, MAX_BLUR, d.blur),
     webFont: pick(WEB_FONTS, raw.webFont, d.webFont),
     digitFont: pick(DIGIT_FONTS, raw.digitFont, d.digitFont),
     fontName: cleanFontName(raw.fontName),
     textFont: pick(TEXT_FONTS, raw.textFont, d.textFont),
-    accent: color(raw.accent), digits: color(raw.digits), screen: color(raw.screen), body: color(raw.body), text: color(raw.text),
+    accent: color(raw.accent), digits: color(raw.digits), text: color(raw.text),
   };
 }
 /** Đổi theme thì bỏ màu tự chọn, để web ra đúng như ô vừa bấm. Ảnh nền và font vẫn giữ. */
 export const withTheme = (look: Look, theme: ThemeId): Look => ({
-  ...look, theme, backdrop: look.backdrop === "image" ? "image" : "theme", accent: "", digits: "", screen: "", body: "", text: "",
+  ...look, theme, backdrop: look.backdrop === "image" ? "image" : "theme", accent: "", digits: "", text: "",
 });
 
 /** Độ sáng tương đối theo WCAG, 0 là đen, 1 là trắng. Kênh màu tính từ 0 tới 255. */
@@ -75,15 +78,25 @@ export function inkOn(...lights: number[]): string {
   const worst = (ink: string): number => Math.min(...lights.map((l) => contrast(lightOf(ink), l)));
   return worst(BLACK) > worst(WHITE) ? BLACK : WHITE;
 }
-/** Màu chữ nằm thẳng trên nền. Rỗng: theo theme. */
-export function backdropInk(look: Look): string {
-  if (look.text) return look.text;
+/** Đen hay trắng cho rõ trên nền người dùng chọn. Rỗng: nền của theme. */
+function ownBackdropInk(look: Look): string {
   if (look.backdrop === "color") return inkOn(lightOf(look.color));
   if (look.backdrop === "gradient") return inkOn(lightOf(look.color), lightOf(look.color2));
   if (look.backdrop === "image" && look.image) return inkOn(look.imageLight * (1 - look.dim / 100) ** 2.2);
   return "";
 }
-/** Màu số trên màn hình đồng hồ. Rỗng: theo theme. */
-export const digitInk = (look: Look): string => look.digits || (look.screen && inkOn(lightOf(look.screen)));
+/** Màu chữ nằm thẳng trên nền. Rỗng: theo theme. */
+export const backdropInk = (look: Look): string => look.text || ownBackdropInk(look);
+/** Màu số của đồng hồ, cũng nằm thẳng trên nền. Rỗng: theo theme. */
+export const digitInk = (look: Look): string => look.digits || ownBackdropInk(look);
+/** Viền mờ quanh chữ, ngược sáng tối với chữ. Ảnh có chỗ sáng chỗ tối, nhờ viền mà chỗ nào cũng đọc được. */
+export const glowAround = (ink: string): string =>
+  `0 0 6px ${inkOn(lightOf(ink)) === BLACK ? "rgb(0 0 0 / .8)" : "rgb(255 255 255 / .8)"}`;
+/** Màu số lúc đặt tay và lúc sẵn sàng. Rỗng: theo theme. */
+export function signalInks(look: Look): { hold: string; go: string } {
+  const ink = ownBackdropInk(look);
+  if (!ink) return { hold: "", go: "" };
+  return ink === WHITE ? { hold: "#FF8391", go: "#3FDC8A" } : { hold: "#B0122A", go: "#00713A" };
+}
 /** Màu chữ trên nút chính. Rỗng: theo theme. */
 export const accentInk = (look: Look): string => look.accent && inkOn(lightOf(look.accent));

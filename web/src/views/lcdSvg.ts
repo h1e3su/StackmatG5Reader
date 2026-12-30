@@ -16,9 +16,7 @@ export function lcdSvg(text: string): string {
       x += 14;
       continue;
     }
-    const lit = GLYPHS[ch] ?? "";
-    out += `<g transform="translate(${x})">${Object.entries(SEGMENTS)
-      .map(([k, d]) => `<path d="${d}"${lit.includes(k) ? "" : ' class="ghost"'}/>`).join("")}</g>`;
+    out += `<g transform="translate(${x})">${[...(GLYPHS[ch] ?? "")].map((k) => `<path d="${SEGMENTS[k]}"/>`).join("")}</g>`;
     x += 59;
   }
   return `<svg viewBox="-2 0 ${x + 14} 102" aria-hidden="true"><g transform="translate(9) skewX(-5)">${out}</g></svg>`;
