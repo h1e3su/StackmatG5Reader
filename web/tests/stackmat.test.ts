@@ -153,6 +153,7 @@ describe("StackmatModel", () => {
     const model = new StackmatModel(esp, new SolveLedger(storage));
     const log: string[] = [];
     model.on("run", () => log.push("run"));
+    model.on("reset", () => log.push("reset"));
     model.on("solve", (s) => log.push(`${s.simulated ? "thử" : "giải"} ${s.ms}`));
     model.on("missed", (m) => log.push(`${m.reconnected ? "nối lại" : "mở lại"} ${m.solves.map((s) => s.ms).join(" ")}`));
     model.on("error", (e) => log.push(e));
@@ -171,9 +172,19 @@ describe("StackmatModel", () => {
     esp.finish(5678);
     esp.status("stopped", 5678); esp.status("idle");
     await settle(2000);
-    expect(log).toEqual(["run", "giải 5678"]);
+    expect(log).toEqual(["run", "giải 5678", "reset"]);
     esp.finish(4321, true);
     expect(log.at(-1)).toBe("thử 4321");
+  });
+  test("reset là lúc giờ cũ trên timer về 0, không phải lúc bật timer hay hết lượt thử", async () => {
+    const { esp, model, log } = setup();
+    await model.connect();
+    esp.status("idle"); esp.status("noSignal"); esp.status("idle");
+    esp.status("stopped", 4000); esp.status("noSignal"); esp.status("idle"); // tắt timer rồi bật lại
+    esp.status("stopped", 3000, true); esp.status("idle", 0, true);
+    expect(log).toEqual([]);
+    esp.status("stopped", 5000); esp.status("idle"); esp.status("idle");
+    expect(log).toEqual(["reset"]);
   });
   test("số đang chạy không giật lùi khi gói tới trễ", async () => {
     const { esp, model } = setup();
@@ -189,7 +200,7 @@ describe("StackmatModel", () => {
     esp.solves.push({ ms: 9000 });
     esp.status("stopped", 9000); esp.notifySolve(); esp.status("stopped", 9000); esp.status("idle");
     await settle(1000);
-    expect(log).toEqual(["giải 9000"]);
+    expect(log).toEqual(["giải 9000", "reset"]);
   });
   test("notify Solve bị rơi thì lấy lại từ History", async () => {
     const { esp, model, log } = setup();

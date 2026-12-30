@@ -10,6 +10,8 @@ interface StackmatEvents {
   change: undefined;
   /** Đồng hồ của timer vừa bắt đầu chạy. */
   run: undefined;
+  /** Người dùng vừa bấm reset trên timer. Không tính lượt thử của ESP32. */
+  reset: undefined;
   solve: SolveRecord;
   /** Các lần giải diễn ra lúc web không kết nối. reconnected: trang này vẫn mở suốt lúc đó. */
   missed: { solves: SolveRecord[]; reconnected: boolean };
@@ -127,11 +129,14 @@ export class StackmatModel extends Observable<StackmatEvents> {
 
   private onStatus(status: StackmatStatus): void {
     const running = status.phase === "running", wasRunning = this.status?.phase === "running";
+    const cleared = status.phase === "idle" || status.phase === "hands" || status.phase === "ready";
+    const reset = cleared && this.status?.phase === "stopped" && !status.simulated;
     const startedAt = performance.now() - status.ms;
     // Gói tới trễ chỉ làm mốc bắt đầu muộn đi, nên mốc sớm nhất là đúng nhất và số không giật lùi.
     this.startedAt = running && wasRunning ? Math.min(this.startedAt, startedAt) : startedAt;
     this.status = status;
     if (running && !wasRunning) this.emit("run", undefined);
+    if (reset) this.emit("reset", undefined);
     this.emit("change", undefined);
 
     // Status có thể tới trước Solve của nó. Tới gói Status sau vẫn thiếu thì Solve đã rơi.

@@ -26,6 +26,8 @@ export interface Settings {
   /** Phải giữ phím bao lâu (ms) thì mới được thả để chạy. */
   hold: number;
   inspection: boolean;
+  /** Đọc to khi quan sát được 8 giây và 12 giây. */
+  speakInspection: boolean;
   hideRunning: boolean;
   cameraSide: CameraSide;
 }

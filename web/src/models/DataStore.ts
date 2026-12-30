@@ -34,6 +34,7 @@ function cleanSettings(raw: unknown): Settings {
   return {
     hold: HOLD_CHOICES.find((h) => h === v.hold) ?? 300,
     inspection: v.inspection === true,
+    speakInspection: v.speakInspection !== false,
     hideRunning: v.hideRunning === true,
     cameraSide: v.cameraSide === "behind" ? "behind" : "front",
   };
