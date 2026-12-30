@@ -3,8 +3,8 @@ import { sameFace } from "./centers";
 import type { FaceReading } from "./faceReader";
 import type { Rgb } from "./frame";
 
-/** Bộ quét đang thấy gì. `done`: mặt này đã chụp rồi; `holding`: sắp chụp mặt `face`; `unsure`: giống một mặt nhưng chưa thấy rõ lưới. */
-export type Seen = { kind: "nothing" } | { kind: "done"; face: number } | { kind: "holding"; face: number } | { kind: "unsure"; face: number };
+/** Bộ quét đang thấy gì. `done`: mặt này đã chụp rồi; `holding`: sắp chụp mặt `face`; `unsure`: giống một mặt nhưng chưa thấy rõ lưới; `far`: có một mặt nhưng ở xa quá. */
+export type Seen = { kind: "nothing" } | { kind: "far" } | { kind: "done"; face: number } | { kind: "holding"; face: number } | { kind: "unsure"; face: number };
 
 /** Thứ tự quét, theo số của mặt (U R F D L B): bốn mặt quanh trước, rồi trên và dưới. */
 export const SCAN_ORDER: readonly number[] = [2, 1, 5, 4, 0, 3];

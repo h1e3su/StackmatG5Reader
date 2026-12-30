@@ -49,6 +49,8 @@ function locate(frame: Frame, fit: FaceFit, u: number, v: number): number {
 // ---------- Bước 1: quét cả hình ----------
 /** Cạnh một ô so với chiều cao ảnh: nhỏ nhất, lớn nhất, và mỗi nấc to thêm bao nhiêu. */
 const SMALLEST = 0.054, LARGEST = 0.25, NEXT_SIZE = 1.14;
+/** Tới cỡ này thì vẫn nhận ra là có một mặt, nhưng không đọc: khối nhỏ thế này hay là khối khác để ở góc bàn. */
+const FAINTEST = 0.0365;
 /** Nửa cạnh phần trong của một ô, và hai vòng kẹp lấy đường viền của mặt. */
 const INNER = 0.22, RING_IN = 1.3, RING_OUT = 1.68;
 const EDGE_CAP = 70, KEEP = 10, KEEP_PER_SIZE = 5;
@@ -85,14 +87,14 @@ function prepare({ width: w, height: h, data }: Frame): void {
 const countBits = (v: number): number => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 
 interface Candidate { x: number; y: number; cell: number; score: number; colors: number }
-function candidates(frame: Frame): FaceFit[] {
+function candidates(frame: Frame, smallest = SMALLEST, largest = LARGEST): FaceFit[] {
   const { width: w, height: h } = frame, stride = w + 1, found: Candidate[] = [];
   prepare(frame);
   const box = (table: Int32Array, x: number, y: number, r: number): number => {
     const top = (y - r) * stride + x, low = (y + r) * stride + x;
     return table[low + r] - table[top + r] - table[low - r] + table[top - r];
   };
-  for (let cell = SMALLEST * h; cell <= LARGEST * h; cell *= NEXT_SIZE) {
+  for (let cell = smallest * h; cell <= largest * h; cell *= NEXT_SIZE) {
     const half = Math.max(1, Math.round(INNER * cell)), step = Math.max(2, Math.round(cell * 0.2)), pitch = Math.round(cell);
     const a = Math.round(RING_IN * cell), b = Math.round(RING_OUT * cell);
     const area = (2 * half) ** 2, ringArea = 4 * (b * b - a * a), seamArea = 4 * a * a - 9 * area;
@@ -271,6 +273,11 @@ export function readFace(frame: Frame, last: FaceFit | null = null): FaceReading
   }
   return found[0].reading;
 }
+/** Có một mặt khối thấy rõ lưới nhưng quá nhỏ để chụp: người dùng cần đưa nó lại gần. */
+export const seesFarFace = (frame: Frame): boolean => candidates(frame, FAINTEST, SMALLEST).some((c) => {
+  const { reading } = examine(frame, settle(frame, c).fit);
+  return reading.clear && reading.sure;
+});
 /** Đọc mặt đang nằm trong khung gợi ý ở giữa hình, dù chưa đủ rõ để tự nhận ra. */
 export function readGuide(frame: Frame): FaceReading {
   const guide = { x: frame.width / 2, y: frame.height / 2, cell: guideCell(frame.height), roll: 0 };

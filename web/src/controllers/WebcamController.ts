@@ -168,7 +168,7 @@ export class WebcamController {
     if (this.behind) return;
     const { model, camera } = this;
     const scan = model.phase === "scan" ? model : model.found ? null : model.rescan;
-    if (scan) camera.showScan(scan.seen.kind === "nothing" ? null : scan.reading, scan.seen.kind !== "unsure");
+    if (scan) camera.showScan(scan.seen.kind === "nothing" || scan.seen.kind === "far" ? null : scan.reading, scan.seen.kind !== "unsure");
     else if (model.phase === "track") {
       if (model.found && model.pose) camera.showCube(model.pose);
       else camera.clear();

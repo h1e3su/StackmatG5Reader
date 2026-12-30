@@ -3,7 +3,7 @@ import { FACELETS } from "../cube/cube";
 import { quantize } from "./colorSpace";
 import type { Frame } from "./frame";
 import { angleBetween, FOCAL, multiply, rotation, type Mat3, type Pose } from "./pose";
-import { findSpots, vividColors, type Spot } from "./spots";
+import { findSpots, smallestCell, vividColors, vividKinds, type Spot } from "./spots";
 
 /** Lớp xoay được. Bước cùng tên là quay -90° quanh `axis` theo quy tắc bàn tay phải. */
 export interface Layer {
@@ -111,27 +111,37 @@ export class PoseFit {
   /** Cỡ một ô của khối đang cầm, 0 là chưa biết; và được lệch chừng nào (theo tỉ lệ) mà chưa bị trừ điểm. */
   size = 0;
   leeway = LEEWAY;
+  /** Được nhỏ đi thêm chừng này nữa: vừa mất dấu mà tay có thể đã lùi khối ra xa. */
+  backing = 0;
   /**
    * Khối trên tay không tự to nhỏ đi được. Thiếu điều này thì khung co dần vào giữa một mảng cùng màu: ở đó nhãn nào
    * cũng khớp, nên web tưởng vẫn bám tốt trong khi khối thật đã khác hẳn.
    */
   protected resized(cell: number): number {
-    return this.size ? RESIZE_COST * Math.max(0, Math.abs(Math.log(cell / this.size)) - this.leeway) : 0;
+    if (!this.size) return 0;
+    const grown = Math.log(cell / this.size);
+    return RESIZE_COST * Math.max(0, grown - this.leeway, -grown - this.leeway - this.backing);
   }
 
   protected readonly vivid: Uint8Array;
+  private readonly kinds: Uint8Array;
   private table: Float32Array;
   /** strict: bảng màu để đi tìm khối. lenient: bảng màu chịu được tay che và loá, để bám theo khối đã thấy. */
   constructor(protected readonly strict: Float32Array, protected readonly lenient: Float32Array = strict) {
     this.vivid = vividColors(strict);
+    this.kinds = vividKinds(strict);
     this.table = strict;
   }
   set tolerant(on: boolean) {
     this.table = on ? this.lenient : this.strict;
   }
+  /** Cỡ nhỏ nhất đáng tìm lúc này. */
+  get smallest(): number {
+    return smallestCell(this.size * Math.exp(-this.backing), this.height);
+  }
   /** Những chỗ trong hình trông giống có khối nhất. */
-  spots(): Spot[] {
-    return findSpots(this.pixels, this.width, this.height, this.vivid);
+  spots(count = 3): Spot[] {
+    return findSpots(this.pixels, this.width, this.height, this.vivid, this.kinds, this.smallest, this.size * Math.exp(this.leeway), count);
   }
 
   /** Lượng nhãn nhìn thấy ở tư thế này. */
@@ -240,6 +250,30 @@ export class PoseFit {
     return { amount, kinds: kinds.size };
   }
 
+  /**
+   * Bao nhiêu cặp nhãn kề nhau, khác màu, đều khớp với ảnh. Càng nhiều thì cỡ khối càng chắc chắn: khung co lại hay phình
+   * ra là nhãn rơi sang ô bên cạnh. Mặt một màu thì không có cặp nào, vì co lại vẫn khớp.
+   */
+  detail(pose: Pose, colors: readonly number[]): number {
+    const { strict, facing } = this;
+    this.look(pose, pose.r, 0);
+    let pairs = 0;
+    const fits = (i: number): boolean => {
+      const at = i * SAMPLES * 3, q = this.sample(pose, pose.r, POINTS[at], POINTS[at + 1], POINTS[at + 2]);
+      return q >= 0 && strict[q * 6 + colors[i]] < 0.35;
+    };
+    for (let face = 0; face < 6; face++) {
+      if (facing[face] < CLEARLY_FACING) continue;
+      for (let k = 0; k < 9; k++) {
+        const i = face * 9 + k;
+        if (!fits(i)) continue;
+        if (k % 3 < 2 && colors[i] !== colors[i + 1] && fits(i + 1)) pairs++;
+        if (k < 6 && colors[i] !== colors[i + 3] && fits(i + 3)) pairs++;
+      }
+    }
+    return pairs;
+  }
+
   /** Ảnh cho thấy rõ khối thật không phải thế này: nhãn có màu tươi khác, hoặc màu nhãn tràn hẳn ra ngoài khung. */
   mistaken(pose: Pose, colors: readonly number[]): boolean {
     return this.contradictions(pose, colors) > CONTRADICTED || this.spills(pose, colors);
@@ -264,7 +298,7 @@ export class PoseFit {
     return kinds.size > 1 && spilt >= SPILT && spilt > SPILT_SHARE * edges;
   }
   /** Bao nhiêu nhãn mà ảnh cho thấy rõ là một màu tươi khác. Tay che hay loá không tạo ra màu tươi. */
-  private contradictions(pose: Pose, colors: readonly number[]): number {
+  contradictions(pose: Pose, colors: readonly number[]): number {
     const { strict, facing } = this;
     this.look(pose, pose.r, 0);
     let n = 0;

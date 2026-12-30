@@ -6,7 +6,7 @@ import type { CameraSide } from "./types";
 import { CubeTracker } from "./vision/CubeTracker";
 import { centerDistances, dimWhite, isOther, lookalike, sameFace, sortShots } from "./vision/centers";
 import { FaceHold, HOLD_MS, isCentral, LONG_HOLD_MS, SCAN_ORDER, type Seen } from "./vision/faceHold";
-import { readFace, readGuide, type FaceFit, type FaceReading } from "./vision/faceReader";
+import { readFace, readGuide, seesFarFace, type FaceFit, type FaceReading } from "./vision/faceReader";
 import { guideCell, type Frame, type Rgb } from "./vision/frame";
 import { appendMove, faceToward, fromUserSide, nearestGrip, regrip, renameMove, type Grip } from "./vision/grip";
 import { labelColors, resolveColors } from "./vision/labelColors";
@@ -57,6 +57,9 @@ const MISMATCH_LIMIT = 2;
 /** Hai khung hình cách nhau quá chừng này (dưới 18 hình mỗi giây) thì dễ sót bước. */
 const SLOW_GAP = 55;
 
+/** Chưa thấy mặt nào thì cứ từng này khung hình lại xem có phải khối đang ở quá xa không. */
+const FAR_CHECK = 6;
+
 /** Tư thế của khối khi mặt `face` nằm ở lưới vừa đọc. Thêm cả ba chiều xoay còn lại phòng khi cầm lệch. */
 function posesFrom(fit: FaceFit, face: number, { width, height }: Frame): Pose[] {
   const focal = FOCAL * height, distance = focal / fit.cell + 1.5, shrink = (distance - 1.5) / distance;
@@ -98,6 +101,8 @@ export class WebcamModel extends Observable<WebcamEvents> {
   private tracker: CubeTracker | null = null;
   private samples: readonly (readonly Rgb[])[] = [];
   private frames = 0;
+  /** Lúc quét: có một mặt khối, nhưng ở xa quá. */
+  private farAway = false;
   private steadySince = -1;
   private mismatched = 0;
   /** Trong lúc tự quét lại, đang bám thử theo khối đoán ra từ vài mặt. */
@@ -158,7 +163,11 @@ export class WebcamModel extends Observable<WebcamEvents> {
     if (this.target === null) return;
     // Vừa thấy rõ lưới ở đâu thì xem chỗ đó trước: nhanh hơn nhiều so với tìm lại khắp hình.
     const known = this.hold.latest ?? (this.reading?.clear && this.reading.sure ? this.reading : null);
-    const reading = readFace(frame, known?.fit ?? null), seen = this.identify(reading);
+    const reading = readFace(frame, known?.fit ?? null);
+    let seen = this.identify(reading);
+    if (reading.clear && reading.sure) this.farAway = false;
+    else if (this.frames++ % FAR_CHECK === 0) this.farAway = seesFarFace(frame);
+    if (seen.kind === "nothing" && this.farAway) seen = { kind: "far" };
     this.reading = reading;
     this.frame = frame;
     if (seen.kind === "holding" || seen.kind === "unsure") {

@@ -83,7 +83,8 @@ export class Rescan {
   /** off: mặt này đã chụp nhưng giờ có bao nhiêu ô khác. */
   private identify(reading: FaceReading, { width, height }: Frame): { seen: Seen; off: number } {
     const { cells } = reading, nothing = { seen: { kind: "nothing" }, off: 0 } as const;
-    if (!reading.clear || reading.fit.cell < SMALLEST * height || dimWhite(cells, this.shots)) return nothing;
+    if (reading.clear && reading.fit.cell < SMALLEST * height) return reading.sure ? { seen: { kind: "far" }, off: 0 } : nothing;
+    if (!reading.clear || dimWhite(cells, this.shots)) return nothing;
     const far = distances(featureOf(cells[4]), this.centers), face = far.indexOf(Math.min(...far)), shot = this.shots[face];
     if (shot && isOther(shot, cells)) {
       // Ánh sáng đã khác lúc quét lần đầu: cam ngả vàng hay ngả đỏ. Mặt này chưa chụp chứ không phải khối vừa bị xoay.

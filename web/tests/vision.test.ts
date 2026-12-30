@@ -89,6 +89,28 @@ describe("quét sáu mặt", () => {
       for (const yellow of [[199, 218, 47], [167, 175, 106], [142, 172, 111]]) expect(read(yellow)).toBe(3);
     }
   });
+  test("mặt vàng ngửa lên đèn cháy gần như trắng thì vẫn có thể là vàng, còn nhãn trắng thì vẫn là trắng", () => {
+    // Màu đo trên clip thật: lúc quét vàng là (194, 219, 35), lúc xoay ngửa lên đèn thành (255, 252, 225).
+    const samples = [[172, 202, 222], [244, 41, 10], [0, 204, 143], [194, 219, 35], [255, 154, 1], [0, 96, 229]].map((c) => [c as unknown as Rgb]);
+    for (const lenient of [true, false]) {
+      const table = costTable(samples, lenient), costs = (c: readonly number[]) => [...table.subarray(quantize(c[0], c[1], c[2]) * 6).subarray(0, 6)];
+      for (const washed of [[255, 251, 211], [255, 252, 225], [254, 255, 214]]) {
+        const [white, red, green, yellow, orange, blue] = costs(washed);
+        expect(yellow - white).toBeLessThan(0.05);
+        expect(Math.min(red, green, orange, blue) - yellow).toBeGreaterThan(0.1);
+      }
+      for (const plain of [[172, 202, 222], [225, 228, 230], [235, 235, 225]]) {
+        const [white, ...others] = costs(plain);
+        expect(Math.min(...others) - white).toBeGreaterThan(0.2);
+      }
+      // Trắng cháy cả ba màu thì không được nghiêng về vàng hơn các màu khác.
+      const [, ...burnt] = costs([255, 255, 255]);
+      expect(Math.max(...burnt) - burnt[2]).toBeLessThan(0.05);
+      // Cam trong bóng tay phải xa đỏ hẳn, không thì khối đứng ở góc khác cũng khớp.
+      const [, red, , , orange] = costs([203, 75, 1]);
+      expect(red - orange).toBeGreaterThan(0.2);
+    }
+  });
   test("cầm lệch một mặt thì tự xoay lại", () => {
     const { labels } = scan(scene(), after(SCRAMBLES[0]), 5, [0, 0, 1, 0, 0, 2]);
     expect(labels).toMatchObject({ state: after(SCRAMBLES[0]), rolled: 2 });

@@ -51,6 +51,13 @@ const NUDGES = 250, REFINED = 10, LEADERS = 3, SOURCES = 6;
 const POOR = 0.45, WIDE = 2000, WIDE_REFINED = 10, SPIN = 1.1, REACH = 2.2, HEART = 0.9;
 /** Kém hơn mức thường lệ chừng này thì cũng tìm rộng ra. */
 const WORSENED = 0.1;
+/**
+ * Khớp chưa thật tốt (kém hơn mức này) thì cứ từng này mili giây lại liếc thử mọi hướng khác. Khối quay thẳng một mặt vào
+ * webcam rồi nghiêng ra ba mặt thì khung dễ dính ở thế cũ: vẫn khớp như mọi khi, chỉ là có chỗ khác khớp hơn hẳn.
+ */
+const MIDDLING = 0.33, GLANCE_MS = 250;
+/** Hướng liếc thấy phải khớp hơn chừng này, và có từng này cặp nhãn khác màu làm chứng, thì mới đáng xét. */
+const FAR_BETTER = 0.09, WITNESSES = 6, BESIDE = 3;
 /** Tìm rộng: dồn quanh từng này chỗ, mỗi chỗ thử thêm chừng này lần, và nhớ từng này chỗ sang khung sau. */
 const SEEDS = 60, AROUND_SEED = 12, LEADS = 5;
 /** Lật hẳn khối sang mặt khác: thử từng này hướng bất kỳ, chỉnh kỹ từng này hướng, theo khối ở lần cuối còn khớp tốt. */
@@ -106,9 +113,13 @@ export class Beam {
   private flipped: Pose[] = [];
   /** Mức sai thường thấy lúc khớp tốt. */
   private usual = 0;
+  /** Lần cuối liếc thử hướng khác. */
+  private glanced = 0;
+  /** Số ngẫu nhiên riêng cho việc liếc thử: liếc mà không thấy gì thì phần bám không bị ảnh hưởng chút nào. */
+  private readonly aside = ((seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647)(804);
   private readonly sheets = Array.from({ length: PLACES + EXTRA }, () => new Float64Array(54 * 6));
 
-  constructor(private readonly fit: PoseFit, private readonly free: FreeFit, private readonly random: () => number, private readonly direction: () => Mat3) {}
+  constructor(private readonly fit: PoseFit, private readonly free: FreeFit, private random: () => number, private readonly direction: (random: () => number) => Mat3) {}
 
   get best(): Guess { return this.guesses[0]; }
   colorsOf(guess: Guess): readonly number[] { return this.list(guess.cube); }
@@ -117,7 +128,7 @@ export class Beam {
   start(colors: readonly number[], pose: Pose): void {
     this.states = new States();
     this.leads = [];
-    this.clock = this.seen = this.usual = 0;
+    this.clock = this.seen = this.usual = this.glanced = 0;
     this.guesses = [{ cube: this.states.add(Uint8Array.from(colors)), pose, score: 0, path: null, now: 0, flipped: false }];
     this.root = Uint8Array.from(colors);
     this.trusted = { cube: this.guesses[0].cube, path: null, recent: 0 };
@@ -181,12 +192,14 @@ export class Beam {
     this.lookBack(best);
     // Chỉ thấy một mặt thì vài bước bịa ra cũng giải thích được cái thật ra là lật cả khối.
     const suspicious = this.trusted.recent > 1 && fit.visible(best.pose) < ONE_FACE;
-    if (poor || suspicious) {
-      const turned = this.turned(best, poor && !suspicious), moved = poor ? this.wide(sources) : [];
+    const glance = !poor && !suspicious && best.now > MIDDLING && this.clock - this.glanced >= GLANCE_MS;
+    if (poor || suspicious || glance) {
+      const turned = glance ? this.glance(best) : this.turned(best, !suspicious), moved = poor ? this.wide(sources) : [];
+      this.glanced = this.clock;
       this.flipped = turned;
       for (let i = 0; i < Math.max(turned.length, moved.length); i++) for (const pose of [turned[i], moved[i]]) if (pose) add(pose, PLACES + EXTRA, 0.15, 4);
       // Lật cả khối là cách giải thích gọn hơn hẳn, và nếu tìm ra sớm hơn thì nó đã khớp từ mấy khung trước rồi.
-      if (this.trusted.recent > 1) for (const pose of turned) guesses.push({ cube: this.trusted.cube, pose, path: this.trusted.path, score: best.score - (this.trusted.recent - 1) * TURN, now: best.now, flipped: true });
+      if (this.trusted.recent > 1 && !glance) for (const pose of turned) guesses.push({ cube: this.trusted.cube, pose, path: this.trusted.path, score: best.score - (this.trusted.recent - 1) * TURN, now: best.now, flipped: true });
     }
     // Chỉnh lại từng vị trí theo khối hợp với nó nhất, kể cả những khối vừa xoay thêm một bước.
     const pool: { cube: number; score: number }[] = [];
@@ -213,6 +226,7 @@ export class Beam {
     free.borrow(fit);
     free.size = fit.size;
     free.leeway = fit.leeway;
+    free.backing = fit.backing;
     const look = (pose: Pose) => ({ pose, cost: free.glance(pose, colors) });
     const better = (a: { cost: number }, b: { cost: number }): number => a.cost - b.cost;
     // Vị trí đúng nằm trong một khe hẹp: rải thưa trước, rồi dồn quanh những chỗ hứa hẹn, kể cả những chỗ tìm được ở khung trước.
@@ -233,16 +247,27 @@ export class Beam {
     this.trusted = step === path ? { cube, path, recent: 0 } : { cube: this.states.add(step?.colors ?? this.root), path: step, recent: path!.depth - (step?.depth ?? 0) };
   }
   /** Khối vẫn như trước loạt bước vừa rồi, nhưng đã bị lật sang hướng hoàn toàn khác. */
-  private turned({ pose: from, now }: Guess, poor: boolean): Pose[] {
+  private turned({ pose: from, now }: Guess, poor: boolean, glance = false): Pose[] {
     const { fit } = this, colors = this.list(this.trusted.cube);
-    const centers = [{ ...from, ...fit.gather(from) }, from, ...fit.spots().slice(0, 3).map((s) => ({ ...from, x: s.x, y: s.y }))];
+    const spots = fit.spots().slice(0, 3), centers = [{ ...from, ...fit.gather(from) }, from];
+    // Liếc thử thì chỉ tìm quanh chỗ đang bám. Dính sai hướng thì cỡ khung cũng sai theo, nên thử cả những cỡ khác hẳn.
+    for (const s of spots) if (!glance || Math.hypot(s.x - from.x, s.y - from.y) < BESIDE * from.cell) centers.push({ ...from, x: s.x, y: s.y, cell: glance ? Math.sqrt(s.cell * from.cell) : from.cell });
+    const grow = glance ? 0.3 : 0.1, refined = glance ? 2 * WORLD_REFINED : WORLD_REFINED;
     const tries = Array.from({ length: AROUND_THE_WORLD }, (_, j) => {
-      const pose = this.nudge({ ...centers[j % centers.length], r: this.direction() }, 0, 0.5, 0.1);
+      const pose = this.nudge({ ...centers[j % centers.length], r: this.direction(this.random) }, 0, 0.5, grow);
       return { pose, cost: fit.glance(pose, colors) };
     }).sort((a, b) => a.cost - b.cost).slice(0, 40).map(({ pose }) => ({ pose, cost: fit.cost(pose, colors) })).sort((a, b) => a.cost - b.cost);
     // Lúc bị che nhiều thì chỗ nào cũng khớp lơ mơ, nên chỉ tin khi khớp tốt như thường lệ và hơn hẳn chỗ đang bám.
     const limit = poor ? Math.min(this.usual + AS_USUAL, now - CLEARLY) : now + AS_GOOD;
-    return tries.slice(0, WORLD_REFINED).map((t) => fit.refine(t.pose, colors, null, 0.8, 3)).filter((f) => f.cost < limit && this.telling(f.pose, colors)).sort((a, b) => a.cost - b.cost).map((f) => f.pose);
+    return tries.slice(0, refined).map((t) => fit.refine(t.pose, colors, null, 0.8, 3)).filter((f) => f.cost < limit && this.telling(f.pose, colors)).sort((a, b) => a.cost - b.cost).map((f) => f.pose);
+  }
+  /** Đang khớp tàm tạm: liếc xem có hướng nào khớp hơn hẳn, không nhãn nào trái màu. */
+  private glance(best: Guess): Pose[] {
+    const { fit, random } = this, colors = this.list(this.trusted.cube);
+    this.random = this.aside;
+    const turned = this.turned(best, true, true);
+    this.random = random;
+    return turned.filter((pose) => fit.cost(pose, colors) < best.now - FAR_BETTER && fit.detail(pose, colors) >= WITNESSES && !fit.contradictions(pose, colors));
   }
   /** Mặt một, hai màu thì hướng nào cũng khớp, nên không nói lên là khối đã bị lật. */
   private telling(pose: Pose, colors: readonly number[]): boolean {

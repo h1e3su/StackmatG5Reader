@@ -17,7 +17,7 @@ import { FreeFit } from "./FreeFit";
 import type { Frame, Rgb } from "./frame";
 import { angleBetween, fromQuaternion, multiply, rotation, SQUARE_TURNS, type Mat3, type Pose } from "./pose";
 import { LEEWAY, PoseFit, type Fit } from "./poseFit";
-import type { Spot } from "./spots";
+import { smallestCell, type Spot } from "./spots";
 
 export interface TrackStep {
   /** false: không thấy khối, hoặc thấy nhưng không khớp. */
@@ -42,10 +42,15 @@ const CLEAR_LEAD = 0.045;
 const STEADY_LEAD = 0.028;
 /** Kém hơn thường lệ chừng này là không còn khớp. */
 const SLACK = 0.05;
-/** Cỡ khối đang nhớ chạy theo khung chậm chừng này mỗi khung hình. */
-const SIZE_RATE = 0.1;
+/**
+ * Cỡ khối đang nhớ chạy theo khung chậm chừng này mỗi khung hình. Thấy đủ từng này cặp nhãn khác màu thì cỡ đo được là
+ * chắc chắn, nên chạy theo nhanh: quét ở gần xong thì tay lùi khối ra xa gấp đôi chỉ trong nửa giây.
+ */
+const SIZE_RATE = 0.1, DETAILED = 6, SURE_RATE = 1;
 /** Mất dấu mỗi giây thì cỡ khối được lệch thêm chừng này (theo logarit của tỉ lệ). */
 const LEEWAY_PER_SECOND = 0.1;
+/** Mất dấu quá chừng này giây thì tìm cả những cỡ nhỏ dần đi (theo logarit, mỗi giây chừng này): tay có thể đã lùi khối ra xa. */
+const BACKED_OFF = 0.6, BACKING_RATE = 1;
 /** Mất dấu từng này khung hình mà vẫn chưa thấy lại khối cũ thì mới nghi là đã lỡ vài bước. */
 const HOPING = 3;
 /** Ảnh nói ngược lại suốt chừng này mili giây thì là đang bám nhầm, dù điểm khớp vẫn tạm được. */
@@ -66,6 +71,8 @@ const NEARBY = 0.6;
 const SEARCH_TRIES = 3200, SHORT_LIST = 70;
 /** Chia số lần thử cho các chỗ đáng tìm, chỗ đầu được nhiều nhất. */
 const SPOT_TURNS = [0, 0, 1, 0, 2, 0, 1];
+/** Tìm quá từng này khung hình chưa ra thì khối có khi ở chỗ hạng dưới: cứ từng này khung lại đổi sang hai chỗ kế tiếp. */
+const WIDER = 12, SPELL = 6, SPELLS = 3;
 /** Phải khớp ít nhất chừng này nhãn màu tươi thì mới tin là khối, và chỗ dày màu nhãn chừng nào thì chắc là khối. */
 const EVIDENCE = 2.5, SOLID = 0.3;
 /** Từng này nhãn màu tươi, gồm từng này màu khác nhau, là bằng chứng chắc chắn; khi đó được khớp kém hơn thường lệ chừng này. */
@@ -74,8 +81,10 @@ const PROOF = 4.5, PROOF_KINDS = 3, PROVEN_SLACK = 0.1;
 const CROWDED = 0.3;
 /** Tư thế chỉ thấy khoảng một mặt dễ là khớp nhầm: phải tìm thêm chừng này khung hình đã, và dễ nhường chỗ hơn. */
 const THIN = 13, THIN_PATIENCE = 8;
-/** Cỡ một ô so với chiều cao ảnh khi khối ở gần nhất và xa nhất. */
-const NEAREST = 0.17, FARTHEST = 0.065;
+/** Khớp kém hơn mức này thì phải có thêm bằng chứng mới tin là đã tìm lại được khối. */
+const LOOSE = 0.33;
+/** Cỡ một ô so với chiều cao ảnh khi khối ở gần nhất. */
+const NEAREST = 0.17;
 /** Sau chừng này khung hình mới nhận một tư thế khớp kém hơn thường lệ. */
 const PATIENCE = 24;
 /** Khi đó cũng không được kém hơn mức tốt nhất từng có quá chừng này, kẻo bám nhầm mà vẫn tưởng là đúng. */
@@ -135,6 +144,8 @@ export class CubeTracker {
   private vagueSince = -1;
   /** Cỡ một ô ở những khung hình bám chắc gần đây. */
   private size = 0;
+  /** Ô nhỏ hơn chừng này điểm ảnh thì có khi là khối khác. */
+  private usualSmallest = 0;
   private lostSince = 0;
   /** Từ lúc nào ảnh nói ngược lại với khối đang nhớ. */
   private wrongSince = -1;
@@ -153,7 +164,7 @@ export class CubeTracker {
     const strict = costTable(samples), lenient = costTable(samples, true);
     this.fit = new PoseFit(strict, lenient);
     this.catchUp = new CatchUp(new FreeFit(strict, lenient), (i, near) => this.candidate(i, near));
-    this.beam = new Beam(this.fit, new FreeFit(strict, lenient), random, () => (random() < 0.75 ? this.usualDirection() : this.anyDirection()));
+    this.beam = new Beam(this.fit, new FreeFit(strict, lenient), random, (dice) => (dice() < 0.75 ? this.usualDirection(dice) : this.anyDirection(dice)));
     this.state = this.root = state;
     this.colors = colorsOf(state);
     this.pose = pose;
@@ -205,7 +216,7 @@ export class CubeTracker {
     const { beam, fit } = this, best = beam.step(this.lastTime < 0 ? 33 : time - this.lastTime);
     this.lastTime = time;
     this.pose = best.pose;
-    this.size += SIZE_RATE * (best.pose.cell - this.size);
+    this.size += (fit.detail(best.pose, beam.colorsOf(best)) >= DETAILED ? SURE_RATE : SIZE_RATE) * (best.pose.cell - this.size);
     if (this.typical < 0) this.typical = best.now;
     // Vừa tìm lại được mà mãi không có lúc nào khớp thật tốt thì đó là thứ khác trông hơi giống khối.
     if (best.now < CONVINCING) this.unproven = -1;
@@ -283,8 +294,23 @@ export class CubeTracker {
   /** Càng mất dấu lâu thì khối càng có thể đã được đưa lại gần hay ra xa. */
   private expectSize(time: number): void {
     if (!this.lost) this.lostSince = time;
-    const { fit, catchUp } = this, leeway = LEEWAY + Math.min(1, (LEEWAY_PER_SECOND * (time - this.lostSince)) / 1000);
-    for (const f of [fit, catchUp.fit]) { f.size = this.size; f.leeway = leeway; }
+    const { fit, catchUp } = this, gone = (time - this.lostSince) / 1000, leeway = LEEWAY + Math.min(1, LEEWAY_PER_SECOND * gone);
+    const backing = Math.min(1, Math.max(0, BACKING_RATE * (gone - BACKED_OFF)));
+    this.usualSmallest = smallestCell(this.size, this.height);
+    for (const f of [fit, catchUp.fit]) { f.size = this.size; f.leeway = leeway; f.backing = backing; }
+  }
+  /** Tìm lại được khối ở tư thế này, sau những bước này, nhưng chưa đủ chắc để tin. */
+  private doubtful(moves: readonly Move[]): boolean {
+    const { fit, pose, colors } = this;
+    fit.tolerant = false;
+    // Đã phải đoán thêm bước thì không được có nhãn nào trái màu: đoán vài bước là khớp được gần hết mọi khối.
+    const clash = fit.contradictions(pose, colors) > 0;
+    if (moves.length && clash) return true;
+    const wide = fit.visible(pose) >= THIN, detailed = fit.detail(pose, colors) >= DETAILED;
+    // Nhỏ hơn hẳn khối vừa cầm thì có thể là khối khác để ở góc bàn.
+    if (pose.cell < this.usualSmallest && (moves.length > 1 || !wide || !detailed)) return true;
+    // Khớp kém mà chỉ thấy một mảng màu thì có thể là viền màn hình hay tay áo.
+    return fit.refine(pose, colors, null, 0.25, 1).misfit > LOOSE && !detailed && !(wide && !clash && fit.evidence(pose, colors).kinds >= PROOF_KINDS);
   }
   /** Đang "bám" vào thứ gì đó trắng trơn như mặt bàn, trong khi khối nằm ở chỗ khác. */
   private vague(): boolean {
@@ -386,20 +412,22 @@ export class CubeTracker {
   private search(frame: Frame): readonly Move[] | null {
     const { fit, colors, anchor } = this;
     this.patience++;
-    this.spots = fit.spots();
+    const [first, ...rest] = fit.spots(1 + 2 * SPELLS), from = this.patience > WIDER ? 2 * (Math.floor(this.patience / SPELL) % SPELLS) : 0;
+    this.spots = first ? [first, ...rest.slice(from < rest.length ? from : 0).slice(0, 2)] : [];
     if (this.changed || (this.patience > HOPING && this.patience % 2 === 0)) {
       const caught = this.catchUp.look(frame, anchor.state, anchor.pose);
       if (!caught || (this.changed && !caught.moves.length)) return null;
       this.restore(applyMoves(anchor.state, caught.moves), caught.pose);
+      if (this.doubtful(caught.moves)) { this.restore(anchor.state, anchor.pose); return null; }
       this.usual = Math.max(this.usual, usualFrom(fit.refine(caught.pose, this.colors).misfit));
       this.anchor = { state: this.state, pose: this.pose, told: this.told };
       return this.regained(caught.moves);
     }
     // Khối có thể đã được đưa đi chỗ khác, ra xa hoặc lại gần: phần lớn số lần thử dành cho chỗ dày màu nhãn nhất.
-    const { spots } = this;
+    const { spots } = this, nearest = this.height * NEAREST, farthest = fit.smallest;
     const fresh = Array.from({ length: SEARCH_TRIES }, (_, i) => {
       const spot = i % 4 ? spots[SPOT_TURNS[i % SPOT_TURNS.length]] ?? spots[0] : undefined;
-      const cell = spot ? spot.cell * 1.35 ** (this.random() * 2 - 1) : i % 8 ? anchor.pose.cell : this.height * NEAREST * (FARTHEST / NEAREST) ** this.random();
+      const cell = spot ? spot.cell * 1.35 ** (this.random() * 2 - 1) : i % 8 ? anchor.pose.cell : nearest * (farthest / nearest) ** this.random();
       const pose = this.nudge({ x: spot?.x ?? anchor.pose.x, y: spot?.y ?? anchor.pose.y, cell, r: i % 3 ? this.usualDirection() : this.anyDirection() }, 0, 0.7);
       return { pose, cost: fit.glance(pose, colors) };
     }).sort((a, b) => a.cost - b.cost).slice(0, SHORT_LIST).map(({ pose }) => ({ pose, cost: fit.cost(pose, colors) }));
@@ -413,7 +441,7 @@ export class CubeTracker {
     const stayed = (this.patience > HOPING ? this.patience % 4 : this.patience % 2) === 1 && this.patience < 120;
     const moves = stayed ? this.recover([anchor.pose, this.guesses[0]], "here") : this.recover(this.guesses.slice(0, 2), "afar");
     if (!moves) return null;
-    if (this.catchUp.doubt(frame, this.state, this.pose).length) {
+    if (this.doubtful(moves) || this.catchUp.doubt(frame, this.state, this.pose).length) {
       // Có cách giải thích khác khớp hơn hẳn, nên đây là nhận vội.
       this.restore(anchor.state, anchor.pose);
       this.anchor = anchor;
@@ -435,14 +463,14 @@ export class CubeTracker {
     return this.nudge({ x: spot.x, y: spot.y, cell: spot.cell * 1.35 ** (this.random() * 2 - 1), r: i % 4 ? this.usualDirection() : this.anyDirection() }, 0, 0.7);
   }
   /** Một trong 24 cách đặt vuông góc, rồi nghiêng tối đa 45° mỗi chiều: kiểu cầm hay gặp. */
-  private usualDirection(): Mat3 {
-    const tilt = (limit: number): number => (this.random() * 2 - 1) * limit;
-    const square = SQUARE_TURNS[Math.floor(this.random() * SQUARE_TURNS.length)];
+  private usualDirection(random = this.random): Mat3 {
+    const tilt = (limit: number): number => (random() * 2 - 1) * limit;
+    const square = SQUARE_TURNS[Math.floor(random() * SQUARE_TURNS.length)];
     return multiply(rotation(0, 0, tilt(0.35)), multiply(rotation(tilt(0.8), 0, 0), multiply(rotation(0, tilt(0.8), 0), square)));
   }
   /** Một hướng bất kỳ, mọi hướng đều như nhau: có người cầm nghiêng hẳn sang bên. */
-  private anyDirection(): Mat3 {
-    const u = this.random(), a = 2 * Math.PI * this.random(), b = 2 * Math.PI * this.random(), s = Math.sqrt(1 - u), t = Math.sqrt(u);
+  private anyDirection(random = this.random): Mat3 {
+    const u = random(), a = 2 * Math.PI * random(), b = 2 * Math.PI * random(), s = Math.sqrt(1 - u), t = Math.sqrt(u);
     return fromQuaternion(s * Math.sin(a), s * Math.cos(a), t * Math.sin(b), t * Math.cos(b));
   }
 }

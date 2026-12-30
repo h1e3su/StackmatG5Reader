@@ -80,6 +80,7 @@ Thêm theme: viết một khối màu trong `src/themes.css` rồi thêm tên v�
 2. Cầm khối sao cho webcam thấy ba mặt. Khối 3D xoay theo khối thật, mỗi bước vừa xoay được ghi vào danh sách.
 3. Web báo khối có khớp với scramble hiện tại không, và đang là hình F2L, OLL, PLL hay VLS nào.
 
+- Dùng camera laptop đối diện: để laptop chếch sang một bên chừng 40°, hoặc cầm khối thấp hơn camera, để webcam thấy hai, ba mặt. Quét ở khoảng 25 đến 35 cm, lúc xoay giữ khoảng 25 đến 50 cm. Cất các khối Rubik khác khỏi khung hình.
 - Chọn "Webcam đối diện tôi" hoặc "Webcam nhìn cùng hướng với tôi" để tên bước đúng theo tay bạn.
 - Web giữ nhiều khả năng cùng lúc và chỉ chốt khi các hình sau xác nhận, nên vài bước cuối trong danh sách có thể tự sửa lại sau một thoáng. Hay gặp nhất là khi webcam chỉ thấy một mặt.
 - Quay, lật cả khối thì web tự tìm lại. Chữ dưới hình đang đỏ thì khoan xoay lớp.

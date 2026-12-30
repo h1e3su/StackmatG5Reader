@@ -61,6 +61,11 @@ const COLOR_PROBLEMS: Readonly<Record<ColorsProblem, string>> = {
   pieces: "Có mảnh không tồn tại trên khối thật, nên vẫn còn ô sai màu.",
   parity: "Đủ màu nhưng không thể xoay ra khối này. Vẫn còn ô sai màu, hoặc khối của bạn từng bị vặn góc hay lắp sai.",
 };
+/** Webcam laptop nằm ngay trước mặt nên dễ chỉ thấy mỗi mặt sau của khối: lớp nào xoay ở phía khuất thì web không biết. */
+const FACING_TIPS: readonly string[] = [
+  "Để laptop chếch sang một bên chừng 40°, hoặc cầm khối thấp hơn camera, để webcam thấy hai, ba mặt.",
+  "Cầm khối cách webcam chừng 25 đến 50 cm, và cất các khối Rubik khác khỏi khung hình.",
+];
 const capital = (s: string): string => s[0].toUpperCase() + s.slice(1);
 /** Khối mẫu hơi nghiêng để thấy cả mặt trên. */
 const TILT: Mat3 = multiply(rotation(0.42, 0, 0), rotation(0, -0.42, 0));
@@ -151,6 +156,7 @@ export class WebcamView {
     drawCube(this.canvas, { r: multiply(TILT, SHOW_FACE[target]), twist: null, colors: shot.map((c, i) => c ?? (i % 9 === 4 ? FACE_COLORS[Math.floor(i / 9)] : null)) });
     if (!cameraOn) this.say("");
     else if (lost?.found) this.say("Có vẻ nhận ra khối rồi. Nghiêng cho webcam thấy ba mặt để chắc chắn.");
+    else if (seen.kind === "far") this.say(`Khối đang ở xa quá. Đưa mặt ${name} lại gần webcam, chừng một gang tay rưỡi.`);
     else if (seen.kind === "holding") this.say("Giữ yên…", "ok");
     else if (seen.kind === "unsure" && lost) this.say("Giữ yên thêm một chút.");
     else if (seen.kind === "nothing" && lost) this.say(done ? `Đang tự quét lại, đã có ${done}/6 mặt. Đưa mặt ${name} ra trước webcam.` : `Mất dấu khối. Đưa mặt ${name} ra trước webcam, web tự quét lại.`, done ? "" : "bad");
@@ -220,7 +226,7 @@ export class WebcamView {
        ${t.scramble ? `<section><h2>Scramble hiện tại</h2><p class="alg" lang="en">${esc(t.scramble.text)}</p>
          <p class="${t.scramble.matches ? "verdict ok" : "soft"}">${t.scramble.matches ? "Khối thật khớp với scramble này" : "Khối thật chưa khớp. Scramble tính từ khối đã giải, trắng ở trên, xanh lá trước mặt."}</p></section>` : ""}
        <div class="row"><button type="button" data-act="restart">Quét lại khối</button></div>`);
-    this.tips(["Cứ quay, lật cả khối thoải mái: web tự tìm lại. Nhưng dòng chữ dưới hình đang đỏ thì khoan xoay lớp.", "Đỏ quá 4 giây thì web tự quét lại, không cần bấm gì: đưa từng mặt ra, lỡ ít bước thì ba, bốn mặt là đủ.", "Cầm bằng đầu ngón tay ở các mép, chừa ba mặt cho webcam thấy.", "Nhìn rõ hơn mà thấy đoán sai thì web tự sửa lại những bước cuối trong danh sách.",
+    this.tips([...(t.side === "front" ? FACING_TIPS : []), "Cứ quay, lật cả khối thoải mái: web tự tìm lại. Nhưng dòng chữ dưới hình đang đỏ thì khoan xoay lớp.", "Đỏ quá 4 giây thì web tự quét lại, không cần bấm gì: đưa từng mặt ra, lỡ ít bước thì ba, bốn mặt là đủ.", "Cầm bằng đầu ngón tay ở các mép, chừa ba mặt cho webcam thấy.", "Nhìn rõ hơn mà thấy đoán sai thì web tự sửa lại những bước cuối trong danh sách.",
       "Danh sách sai hoặc sót bước thì bấm “Quét lại khối”: web tính tiếp từ trạng thái nó đang nhớ."]);
   }
   private stageHtml({ stage, alg }: TrackInfo): string {

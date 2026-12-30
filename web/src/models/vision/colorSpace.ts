@@ -78,6 +78,11 @@ export function paletteTable(): { nearest: Uint8Array; strange: Uint8Array } {
  * phủ càng dày càng hiếm, và càng dễ lẫn với nhãn trắng.
  */
 const GLARE: readonly (readonly [number, number])[] = [[0.15, 1]];
+/**
+ * Mặt vàng ngửa lên đèn thì cháy gần như trắng: (194, 219, 35) lúc quét, (255, 252, 225) lúc xoay. Chỉ tính vậy ở điểm
+ * ảnh đã cháy cả đỏ lẫn xanh lá mà xanh dương thì chưa: nhãn trắng bình thường không cháy, trắng bị cháy thì cháy cả ba.
+ */
+const YELLOW = 3, WASHED: readonly (readonly [number, number])[] = [[0.4, 0.7], [0.7, 0.5]], SATURATED = 240;
 const shine = (c: Rgb, lamp: readonly number[], amount: number): Rgb => c.map((v, k) => encode(LINEAR[v] * (1 - amount) + lamp[k] * amount)) as unknown as Rgb;
 
 /**
@@ -86,10 +91,12 @@ const shine = (c: Rgb, lamp: readonly number[], amount: number): Rgb => c.map((v
  */
 const GAINS: readonly (readonly [number, number])[] = [[0.5, 0.8], [0.25, 0.6]];
 const BURNT = 250;
+/** Cam cháy sáng thì không rõ vốn đậm tới đâu: màu mẫu, hoặc đậm hơn, gần với đỏ. */
+const UNBURNT: readonly (readonly Rgb[])[] = TYPICAL.map((c, face) => (face === 4 ? [c, [240, 90, 8]] : [c]));
 const burnt = (c: Rgb): boolean => c.some((v) => v >= BURNT);
-function relit(c: Rgb, face: number, gain: number): Rgb {
+function relit(c: Rgb, typical: Rgb, gain: number): Rgb {
   // Kênh đã cháy thì không biết thật sự sáng tới đâu: suy từ kênh chưa cháy, theo tỉ lệ của màu mẫu.
-  const typical = TYPICAL[face], at = [0, 1, 2].filter((k) => c[k] < BURNT).sort((a, b) => typical[b] - typical[a])[0];
+  const at = [0, 1, 2].filter((k) => c[k] < BURNT).sort((a, b) => typical[b] - typical[a])[0];
   return c.map((v, k) => encode(gain * (v < BURNT || at === undefined ? LINEAR[v] : Math.max(1, (LINEAR[typical[k]] / LINEAR[typical[at]]) * LINEAR[c[at]])))) as unknown as Rgb;
 }
 
@@ -101,26 +108,30 @@ function relit(c: Rgb, face: number, gain: number): Rgb {
  */
 export function costTable(samples: readonly (readonly Rgb[])[], lenient = false): Float32Array {
   const lamp = [0, 1, 2].map((k) => samples[0].reduce((s, c) => s + LINEAR[c[k]], 0)), strongest = Math.max(...lamp);
+  const look = (color: Rgb, belief: number) => ({ f: featureOf(color), extra: -2 * SPREAD * SPREAD * Math.log(belief) });
+  const glaring = (rgb: Rgb, levels: typeof GLARE) => levels.map(([amount, belief]) => look(shine(rgb, lamp.map((v) => v / strongest), amount), belief));
   const known = samples.map((list, c) => list.flatMap((rgb) => [
-    { f: featureOf(rgb), extra: 0 },
-    ...GAINS.map(([gain, belief]) => ({ to: relit(rgb, c, gain), belief })).filter(({ to }) => c && (burnt(rgb) || burnt(to)))
-      .map(({ to, belief }) => ({ f: featureOf(to), extra: -2 * SPREAD * SPREAD * Math.log(belief) })),
-    ...(c && lenient ? GLARE : []).map(([amount, belief]) => ({ f: featureOf(shine(rgb, lamp.map((v) => v / strongest), amount)), extra: -2 * SPREAD * SPREAD * Math.log(belief) })),
+    look(rgb, 1),
+    ...UNBURNT[c].flatMap((typical) => GAINS.map(([gain, belief]) => ({ to: relit(rgb, typical, gain), belief })))
+      .filter(({ to }) => c && (burnt(rgb) || burnt(to))).map(({ to, belief }) => look(to, belief)),
+    ...glaring(rgb, c && lenient ? GLARE : []),
   ]));
+  const washed = [...known[YELLOW], ...samples[YELLOW].flatMap((rgb) => glaring(rgb, WASHED))];
   const table = new Float32Array(SIZE * 6), mid = 1 << (SHIFT - 1), mask = (1 << BITS) - 1;
   const p = new Array<number>(6);
   // Đèn trong phòng ngả màu nào thì da cũng ngả theo màu đó, nhìn vào nhãn trắng là biết.
   const white = featureOf([225, 225, 225]), tint = [0, 1].map((k) => samples[0].reduce((s, c) => s + featureOf(c)[k], 0) / samples[0].length - white[k]);
   const skin = SKIN.map((f) => [f[0] + tint[0], f[1] + tint[1]]);
   for (let q = 0; q < SIZE; q++) {
-    const f = feature(((q >> (2 * BITS)) << SHIFT) + mid, (((q >> BITS) & mask) << SHIFT) + mid, ((q & mask) << SHIFT) + mid);
+    const red = (q >> (2 * BITS)) << SHIFT, green = ((q >> BITS) & mask) << SHIFT, blue = (q & mask) << SHIFT;
+    const f = feature(red + mid, green + mid, blue + mid), yellowish = Math.min(red, green) >= SATURATED && blue < SATURATED;
     let onSkin = Infinity;
     for (const k of skin) onSkin = Math.min(onSkin, (f[0] - k[0]) ** 2 + (f[1] - k[1]) ** 2);
     const covered = UNKNOWN + (lenient ? Math.exp(-onSkin / (2 * SKIN_SPREAD * SKIN_SPREAD)) : 0);
     let sum = covered;
     for (let c = 0; c < 6; c++) {
       let near = Infinity;
-      for (const k of known[c]) near = Math.min(near, (f[0] - k.f[0]) ** 2 + (f[1] - k.f[1]) ** 2 + (f[2] - k.f[2]) ** 2 + k.extra);
+      for (const k of c === YELLOW && yellowish ? washed : known[c]) near = Math.min(near, (f[0] - k.f[0]) ** 2 + (f[1] - k.f[1]) ** 2 + (f[2] - k.f[2]) ** 2 + k.extra);
       sum += p[c] = Math.exp(-near / (2 * SPREAD * SPREAD));
     }
     const harsh = 1 - (COVERED_DISCOUNT * covered) / sum;
