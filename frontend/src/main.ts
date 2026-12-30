@@ -14,6 +14,7 @@ import { ApiClient } from "./models/account/ApiClient";
 import { ClassroomModel } from "./models/account/ClassroomModel";
 import { ReviewModel } from "./models/account/ReviewModel";
 import { SyncModel, type SyncStorage } from "./models/account/SyncModel";
+import { AnimationStore } from "./models/AnimationStore";
 import { CfopModel } from "./models/CfopModel";
 import { DataStore } from "./models/DataStore";
 import { LookModel } from "./models/LookModel";
@@ -61,7 +62,7 @@ const stackmat = new StackmatModel(new BleLink(), new SolveLedger(storage));
 
 const toast = new ToastView();
 const timerView = new TimerView();
-new LookController(new LookModel(store), new LookView(), timerView);
+new LookController(new LookModel(store), new AnimationStore(), new LookView(), timerView);
 const timerPage = new TimerController(
   timer, stackmat, new SessionModel(store), scrambles, settings,
   timerView, new StackmatView(), new ResultsView(), toast, new VoiceView());

@@ -8,74 +8,74 @@
 [data-theme="dark"], [data-theme="night"], [data-theme="forest"], [data-theme="sunset"], [data-theme="ocean"],
 [data-theme="neon"], [data-theme="coffee"], [data-theme="contrast"] {
   color-scheme: dark; --focus: #7DB5FF;
-  --ok: #57CF8D; --warn: #EDB548; --bad: #FF8391; --hold: #FF6276; --go: #3FDC8A;
+  --ok: #57CF8D; --warn: #EDB548; --bad: #FF8391; --hold: #FF7384; --go: #3FDC8A;
 }
 [data-theme="light"] {
   --bg: #E3E8EA; --panel: #F4F6F7; --raise: #FFFFFF; --line: #C6CFD3; --line-2: #7F8E95;
   --ink: #12181B; --soft: #4F5D64; --press: #12181B; --on-press: #FFFFFF;
-  --body: #20282C; --body-edge: #0E1315; --pad: #303B41; --lcd: #C3CEC2; --lcd-ink: #10171A;
+  --digit-ink: #10171A;
 }
 [data-theme="dark"] {
   --bg: #0F1416; --panel: #171E21; --raise: #20292D; --line: #313D42; --line-2: #6E7D84;
   --ink: #E8EDEF; --soft: #A3B0B6; --press: #E8EDEF; --on-press: #12181B;
-  --body: #20292D; --body-edge: #05080A; --pad: #33404A; --lcd: #1A221D; --lcd-ink: #D5E6D3;
+  --digit-ink: #D5E6D3;
 }
 [data-theme="night"] {
   --bg: #0C1424; --panel: #131E33; --raise: #1B2942; --line: #2B3C5C; --line-2: #6C80A6;
   --ink: #E9EEF8; --soft: #A9B6CF; --press: #FFB84D; --on-press: #1D1300;
-  --body: #1F2F4D; --body-edge: #060B15; --pad: #2E4167; --lcd: #17130A; --lcd-ink: #FFB84D;
+  --digit-ink: #FFB84D;
 }
 [data-theme="ocean"] {
   --bg: #0A3A4C; --backdrop: linear-gradient(170deg, #06263A, #0B4B5E 65%, #0E5A62);
   --panel: #0A2A3B; --raise: #11394D; --line: #1F4F66; --line-2: #5F95AB;
   --ink: #E6F5F8; --soft: #AFD0DA; --press: #5FE0D3; --on-press: #03211F;
-  --body: #0E3446; --body-edge: #041722; --pad: #1F566F; --lcd: #04202B; --lcd-ink: #8DF0E6;
+  --digit-ink: #8DF0E6;
 }
 [data-theme="forest"] {
   --bg: #0E1A14; --panel: #15251C; --raise: #1D3226; --line: #2E4938; --line-2: #6B8C78;
   --ink: #E8F2EA; --soft: #A5BBAC; --press: #8FD9A8; --on-press: #0A1F13;
-  --body: #203829; --body-edge: #07100B; --pad: #31523E; --lcd: #0F1D10; --lcd-ink: #B9F27C;
+  --digit-ink: #B9F27C;
 }
 [data-theme="sunset"] {
   --bg: #4A1A41; --backdrop: linear-gradient(165deg, #2B1238, #631F48 60%, #8A3338);
   --panel: #2C1734; --raise: #3B2044; --line: #543060; --line-2: #9A74A6;
   --ink: #FBEFF2; --soft: #E3CAD6; --press: #FF9E6B; --on-press: #2B0F08;
-  --body: #3A1D44; --body-edge: #170A1C; --pad: #5A3268; --lcd: #1F0F26; --lcd-ink: #FFC59E;
+  --digit-ink: #FFC59E;
 }
 [data-theme="neon"] {
   --bg: #07060D; --panel: #110F1C; --raise: #1A1729; --line: #322C4E; --line-2: #7C72AE;
   --ink: #F3F0FF; --soft: #B3ABD0; --press: #FF4FD8; --on-press: #23001B;
-  --body: #1A1633; --body-edge: #000000; --pad: #30285C; --lcd: #05040A; --lcd-ink: #3CF2FF;
+  --digit-ink: #3CF2FF;
 }
 [data-theme="coffee"] {
   --bg: #1E1612; --panel: #2A1F19; --raise: #372A22; --line: #4E3C31; --line-2: #98806F;
   --ink: #F6ECE2; --soft: #CBB6A4; --press: #E3B27A; --on-press: #2A1706;
-  --body: #3F2F25; --body-edge: #140D09; --pad: #5B4538; --lcd: #1A120C; --lcd-ink: #F2CF9C;
+  --digit-ink: #F2CF9C;
 }
 [data-theme="contrast"] {
   --bg: #000000; --panel: #000000; --raise: #141414; --line: #8A8A8A; --line-2: #FFFFFF;
   --ink: #FFFFFF; --soft: #E6E6E6; --press: #FFE500; --on-press: #000000;
-  --body: #141414; --body-edge: #FFFFFF; --pad: #3A3A3A; --lcd: #000000; --lcd-ink: #FFE500;
+  --digit-ink: #FFE500;
 }
 [data-theme="sky"] {
   --bg: #DCEBFA; --backdrop: linear-gradient(180deg, #C6DFF9, #EAF4FD);
   --panel: #F5FAFF; --raise: #FFFFFF; --line: #BDD4EA; --line-2: #6886A5;
   --ink: #0F2338; --soft: #3F5872; --press: #1457A8; --on-press: #FFFFFF;
-  --body: #1D4E85; --body-edge: #0E2F55; --pad: #3474BA; --lcd: #D3E4EE; --lcd-ink: #0B2038;
+  --digit-ink: #0B2038;
 }
 [data-theme="mint"] {
   --bg: #DDF1EA; --panel: #F3FBF8; --raise: #FFFFFF; --line: #B9DCD0; --line-2: #628C7F;
   --ink: #0E2A22; --soft: #43604F; --press: #0C6B52; --on-press: #FFFFFF;
-  --body: #1F4A3D; --body-edge: #0F2C23; --pad: #37745F; --lcd: #D5E8C8; --lcd-ink: #12291A;
+  --digit-ink: #12291A;
 }
 [data-theme="sakura"] {
   --bg: #FBE6EC; --backdrop: linear-gradient(170deg, #FDEFF3, #F8D3DF);
   --panel: #FFF7F9; --raise: #FFFFFF; --line: #EFC8D4; --line-2: #AB7586;
   --ink: #33161F; --soft: #6E4A56; --press: #B3305F; --on-press: #FFFFFF;
-  --body: #B34A70; --body-edge: #83304F; --pad: #D987A5; --lcd: #FFF2F5; --lcd-ink: #5A1530;
+  --digit-ink: #5A1530;
 }
 [data-theme="paper"] {
   --bg: #EDE6D6; --panel: #F8F4EA; --raise: #FFFDF7; --line: #D6CBB3; --line-2: #8A7D61;
   --ink: #2A2418; --soft: #61563F; --press: #8A3B12; --on-press: #FFFFFF;
-  --body: #4A3F2C; --body-edge: #2B2417; --pad: #6E5F45; --lcd: #DDD9BE; --lcd-ink: #221D10;
+  --digit-ink: #221D10;
 }

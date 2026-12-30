@@ -16,9 +16,8 @@ const PENALTIES: readonly [Penalty, string][] = [[0, "OK"], [2, "+2"], [-1, "DNF
 /** Đồng hồ, scramble và các nút cho lượt vừa giải. */
 export class TimerView {
   readonly page = byId("page-timer");
-  /** Vùng chạm để giữ tay trên màn hình cảm ứng. */
-  readonly pad = byId("mat");
-  private readonly lcd = byId("lcd");
+  /** Số của đồng hồ, cũng là vùng chạm để giữ tay trên màn hình cảm ứng. */
+  readonly pad = byId("time");
   private readonly hint = byId("hint");
   private readonly spoken = byId("spoken");
   private readonly after = byId("after");
@@ -51,7 +50,7 @@ export class TimerView {
 
   showTime(text: string): void {
     this.time = text;
-    this.lcd.innerHTML = timeHtml(text, this.digitFont);
+    this.pad.innerHTML = timeHtml(text, this.digitFont);
   }
   setDigitFont(font: DigitFont): void {
     if (font === this.digitFont) return;

@@ -80,23 +80,18 @@ input:not([type=checkbox], [type=radio]), select { width: 100%; }
 .scramble { text-align: center; max-width: 780px; display: grid; gap: 12px; justify-items: center; }
 .scramble p { color: var(--text); font: 600 clamp(1.15rem, 2.1vw, 1.6rem)/1.5 var(--text-font, var(--mono)); word-spacing: .15em; text-wrap: balance; }
 .clock { width: 100%; display: grid; justify-items: center; gap: 14px; }
-.mat {
-  width: min(100%, 860px); display: grid; grid-template-columns: 1fr minmax(0, 3.6fr) 1fr; gap: 16px; padding: 16px;
-  background: var(--body); border-radius: 26px; box-shadow: inset 0 -5px 0 var(--body-edge);
+/* Số nằm thẳng trên nền. Cả vùng này nhận chạm nên rộng hơn hẳn phần chữ. */
+.time {
+  --h: clamp(72px, min(14vw, 22vh), 176px); container-type: inline-size; width: min(100%, 860px); padding: clamp(10px, 2.5vh, 32px) 0; display: grid; place-items: center;
   user-select: none; -webkit-user-select: none; touch-action: none;
 }
-.pad { border-radius: 16px; background: var(--pad); box-shadow: inset 0 0 0 2px var(--body-edge); }
-.lcd { --h: clamp(58px, 11vw, 124px); container-type: inline-size; background: var(--lcd); border-radius: 10px; box-shadow: inset 0 0 0 2px var(--body-edge); padding: clamp(14px, 3vw, 30px) 16px; display: grid; place-items: center; }
-.lcd svg { height: var(--h); max-width: 100%; fill: var(--lcd-ink); display: block; overflow: visible; }
-.lcd .ghost { opacity: .055; }
-.digits { height: var(--h); display: flex; align-items: center; color: var(--lcd-ink); font: 600 min(calc(var(--h) * 1.2), calc(150cqi / var(--n)))/1 var(--digit-font, var(--sans)); font-variant-numeric: lining-nums tabular-nums; text-shadow: none; }
+.time svg { height: var(--h); max-width: 100%; fill: var(--digit-ink); filter: var(--digit-glow, none); display: block; overflow: visible; }
+.digits { height: var(--h); display: flex; align-items: center; color: var(--digit-ink); font: 600 min(calc(var(--h) * 1.2), calc(150cqi / var(--n)))/1 var(--digit-font, var(--sans)); font-variant-numeric: lining-nums tabular-nums; filter: var(--digit-glow, none); text-shadow: none; }
 .digits .cell { width: 1ch; text-align: center; }
 [data-timer=hold] .digits { color: var(--hold); }
 [data-timer=ready] .digits { color: var(--go); }
-[data-timer=hold] .pad { background: var(--hold); }
-[data-timer=ready] .pad { background: var(--go); }
-[data-timer=hold] .lcd svg { fill: var(--hold); }
-[data-timer=ready] .lcd svg { fill: var(--go); }
+[data-timer=hold] .time svg { fill: var(--hold); }
+[data-timer=ready] .time svg { fill: var(--go); }
 .hint { min-height: 1.5em; color: var(--text-soft); text-align: center; }
 .hint.alert { color: var(--text-alert); font-weight: 700; }
 .after { justify-content: center; min-height: 40px; }
@@ -215,8 +210,8 @@ dialog.drawer section { display: grid; gap: 12px; }
 .theme:has(:focus-visible) .theme-pics { outline: 3px solid var(--focus); outline-offset: 5px; }
 .theme-pic { flex: 1; display: grid; place-content: center; justify-items: center; gap: 6px; background: var(--backdrop), var(--bg); }
 .theme-pic i { width: 30px; height: 6px; border-radius: 3px; background: var(--press); }
-.theme-lcd { padding: 1px 7px; border: 4px solid var(--body); border-radius: 7px; background: var(--lcd); color: var(--lcd-ink); font: 700 .82rem/1.35 var(--mono); }
-.theme-pic:not(:only-child) .theme-lcd { padding: 1px 0; border-width: 3px; font-size: .68rem; }
+.theme-time { color: var(--digit-ink); font: 700 1.1rem/1.2 var(--mono); }
+.theme-pic:not(:only-child) .theme-time { font-size: .82rem; }
 .theme-pic:not(:only-child) i { width: 18px; }
 .drawer .radios { justify-self: stretch; }
 .drawer .radios label { flex: 1 0 auto; justify-content: center; padding: 6px 8px; font-size: .88rem; }
@@ -250,10 +245,7 @@ input[type=range]:not([type=checkbox], [type=radio]) { padding: 0; border: 0; ba
   .bar { padding: 0 12px; gap: 8px; }
   .bar nav a { padding: 7px 9px; }
   .stage { padding: 18px 12px; }
-  .mat { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 10px; border-radius: 20px; }
-  .stage .pad:first-child { display: none; }
-  .stage .pad { height: 84px; grid-row: 2; }
-  .lcd { --h: clamp(54px, 19vw, 96px); }
+  .time { --h: clamp(60px, 21vw, 110px); min-height: 230px; }
   .net-wrap { margin: 0 auto; width: 170px; }
   .cases { padding: 14px 12px 60px; }
   /* Một hàng cuộn ngang thay vì xếp chồng, để hình đầu tiên hiện ngay trên màn hình */
@@ -268,7 +260,8 @@ input[type=range]:not([type=checkbox], [type=radio]) { padding: 0; border: 0; ba
   dialog.drawer { width: 100vw; max-width: none; height: 62dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
   /* Thu trang lại để đồng hồ vẫn nằm trên phần màn hình không bị bảng giao diện che */
   body:has(dialog.drawer) .stage { min-height: 0; justify-content: start; gap: 12px; padding: 12px; }
-  body:has(dialog.drawer) :is(.stage .pad, .stage .plain, .stage .after, .stage-foot) { display: none; }
+  body:has(dialog.drawer) .time { min-height: 0; padding: 0; }
+  body:has(dialog.drawer) :is(.stage .plain, .stage .after, .stage-foot) { display: none; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .quiet { transition: none; } }
