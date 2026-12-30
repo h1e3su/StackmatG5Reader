@@ -49,6 +49,16 @@ Chạy riêng từng phần: vào `backend` hoặc `frontend` rồi `npm run dev
 
 Tài khoản, mật khẩu, kết quả, lớp và bài tập đều được chép; ai đang đăng nhập vẫn còn đăng nhập. File cũ chỉ được đọc, vẫn nằm trong `data/`. Chỉ chép được khi PostgreSQL chưa có tài khoản nào.
 
+## Đưa giao diện lên Vercel
+
+Chỉ có giao diện: bấm giờ, CFOP, webcam và timer Bluetooth dùng được; đăng nhập, lớp học và nộp video thì chưa, vì máy chủ dữ liệu chưa ở trên mạng.
+
+1. Ở Vercel, chọn **Add New > Project** rồi chọn kho này trên GitHub.
+2. Để **Root Directory** là thư mục gốc, không chọn `frontend`. Các lệnh build đã ghi trong `vercel.json`, không cần điền gì.
+3. Bấm **Deploy**. Từ đó mỗi lần đẩy lên `main` là web tự cập nhật.
+
+Trình duyệt lưu dữ liệu riêng cho từng địa chỉ, nên trang trên Vercel mở ra chưa có kết quả nào. Muốn mang sang: ở `localhost` vào **Cài đặt > Tải file sao lưu**, rồi ở trang mới chọn **Khôi phục từ file**. Luôn mở bằng địa chỉ chính của dự án; mỗi bản thử của Vercel có địa chỉ riêng nên dữ liệu cũng riêng.
+
 ## Tài khoản, lớp học
 
 Không đăng nhập thì web dùng như bình thường, kết quả nằm trong trình duyệt. Đăng nhập để lưu vào tài khoản, dùng được trên nhiều trình duyệt và để thầy cô xem.
@@ -192,6 +202,7 @@ backend/           Máy chủ: đăng nhập, phân quyền, cơ sở dữ liệ
   tests/
 shared/            Kiểu dữ liệu và giới hạn mà cả hai phần cùng dùng
 tools/both.mjs     Chạy cả hai phần trong một cửa sổ
+vercel.json        Cách Vercel build và phục vụ giao diện
 data/              Riêng của từng máy, không đưa lên GitHub
 ```
 

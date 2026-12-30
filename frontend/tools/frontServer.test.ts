@@ -1,5 +1,5 @@
 /** Bản phát hành của giao diện: trả file đã build và chuyển /api sang máy chủ dữ liệu. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -66,4 +66,13 @@ test("máy chủ dữ liệu tắt thì trang vẫn mở được, /api báo l�
   await close(api);
   expect((await fetch(at)).status).toBe(200);
   expect((await fetch(`${at}/api/me`)).status).toBe(502);
+});
+test("bản trên Vercel gửi đúng các header bảo vệ như bản chạy ở máy", async () => {
+  const { headers } = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+  const page = await fetch(at), asset = await fetch(`${at}/assets/a.js`);
+  for (const { key, value } of headers.find((h) => h.source === "/(.*)")!.headers) expect(page.headers.get(key), key).toBe(value);
+  for (const { key, value } of headers.find((h) => h.source === "/assets/(.*)")!.headers) expect(asset.headers.get(key), key).toBe(value);
+});
+test("trang không có mã viết thẳng trong HTML, vì bản phát hành cấm", () => {
+  expect(readFileSync(new URL("../index.html", import.meta.url), "utf8")).not.toMatch(/<script(?![^>]*\bsrc=)/);
 });
