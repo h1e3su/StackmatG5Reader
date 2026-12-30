@@ -297,6 +297,25 @@ export class PoseFit {
     }
     return kinds.size > 1 && spilt >= SPILT && spilt > SPILT_SHARE * edges;
   }
+  /** Mặt này có quay về phía webcam đủ để đọc màu không. */
+  shows(pose: Pose, face: number): boolean {
+    this.look(pose, pose.r, 0);
+    return this.facing[face] >= CLEARLY_FACING;
+  }
+  /** Quanh viền ngoài của khối, bao nhiêu phần vẫn còn màu nhãn, bất kể màu gì. Nhiều nghĩa là khung bỏ sót một phần khối. */
+  overflow(pose: Pose): number {
+    const { facing } = this;
+    this.look(pose, pose.r, 0);
+    let edges = 0, vivid = 0;
+    for (let at = 0; at < RIM.length; at += 6) {
+      if (facing[RIM[at]] < MIN_FACING || facing[RIM[at + 1]] > 0) continue;
+      const q = this.sample(pose, pose.r, RIM[at + 3], RIM[at + 4], RIM[at + 5]);
+      if (q < 0) continue;
+      edges++;
+      vivid += this.vivid[q];
+    }
+    return edges ? vivid / edges : 0;
+  }
   /** Bao nhiêu nhãn mà ảnh cho thấy rõ là một màu tươi khác. Tay che hay loá không tạo ra màu tươi. */
   contradictions(pose: Pose, colors: readonly number[]): number {
     const { strict, facing } = this;

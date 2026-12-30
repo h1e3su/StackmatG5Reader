@@ -7,9 +7,10 @@
  * Lần khớp tốt gần nhất, được các hình sau xác nhận, làm mốc. Mất dấu thì quay về mốc rồi tìm những bước đã lỡ, thay vì
  * đoán tiếp từ một trạng thái có thể đã sai.
  */
-import { movesText, type Move } from "../cube/algorithm";
+import { movesText, parseAlg, type Move } from "../cube/algorithm";
 import { colorsOf } from "../cube/colors";
-import { applyMoves, solvedState, type CubeState } from "../cube/cube";
+import { applyMoves, FACELETS, sameCube, solvedState, type CubeState } from "../cube/cube";
+import { AtRest, type Glimpse } from "./AtRest";
 import { Beam, type Step } from "./Beam";
 import { CatchUp } from "./CatchUp";
 import { costTable } from "./colorSpace";
@@ -29,6 +30,8 @@ export interface TrackStep {
   moves: readonly Move[];
   /** Hướng của khối lúc xoay từng bước trong `moves`; thiếu thì coi như hướng hiện tại. */
   held?: readonly Mat3[];
+  /** Vừa nhìn thẳng ra khối là gì mà không biết đã xoay những bước nào để tới đó: danh sách bước cũ không còn nối tiếp được. */
+  jumped?: boolean;
 }
 
 type News = Pick<TrackStep, "moves" | "undo" | "held">;
@@ -91,6 +94,15 @@ const PATIENCE = 24;
 const WORSE = 0.19;
 /** Số khung hình liên tiếp phải cùng cho ra một bước đã lỡ. */
 const AGREE = 4;
+/**
+ * Đang bám thì cứ từng này mili giây lại nhìn thẳng xem khối có phải một khối hay gặp không. Chỉ tin khi thấy y như vậy
+ * suốt từng này mili giây, khớp hơn khối đang nhớ chừng này, và khối đang nhớ không có tới từng này cặp nhãn làm chứng.
+ */
+const REST_EVERY_MS = 250, STAYING_MS = 120, REST_BETTER = 0.04, VOUCHED = 3;
+/** Và nằm ngay chỗ đang bám, cách không quá chừng này ô. */
+const SAME_PLACE = 3;
+/** Đoán từ chừng này bước trở lên thì phải xem có khối hay gặp nào cũng khớp như thế không. */
+const FAR_FETCHED = 3;
 
 /** Những gì có thể đã xảy ra trong lúc không theo kịp: một bước, hoặc hai bước ở hai lớp ngoài. */
 const CHANGES: readonly { moves: readonly Move[]; from: CubeState }[] = (() => {
@@ -105,6 +117,20 @@ const CHANGES: readonly { moves: readonly Move[]; from: CubeState }[] = (() => {
   for (const a of outer) for (const b of outer) if (a.base !== b.base) add([a, b]);
   return [...out.values()];
 })();
+
+/** Khối này khi xoay cả khối cho tâm các mặt nằm như trong `colors`. */
+function sameGrip(state: CubeState, colors: readonly number[]): CubeState {
+  for (const top of ["", "x", "x2", "x'", "z", "z'"]) for (const turn of ["", "y", "y2", "y'"]) {
+    const text = `${top} ${turn}`.trim(), turned = text ? applyMoves(state, parseAlg(text).moves) : state;
+    if ([4, 13, 22].every((i) => colorsOf(turned)[i] === colors[i])) return turned;
+  }
+  return state;
+}
+/** Hướng của khối khi gọi tên các mặt theo màu tâm trong `colors`, biết hướng khi gọi theo cách chuẩn (trắng là U, xanh lá là F). */
+function heldAs(r: Mat3, colors: readonly number[]): Mat3 {
+  const [x, y, z] = [1, 0, 2].map((face) => FACELETS[colors[face * 9 + 4] * 9].normal);
+  return multiply(r, [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]]);
+}
 
 export class CubeTracker {
   state: CubeState;
@@ -125,6 +151,10 @@ export class CubeTracker {
   private typical = -1;
   private readonly fit: PoseFit;
   private readonly catchUp: CatchUp;
+  private readonly atRest: AtRest;
+  private restedAt = 0;
+  /** Số ngẫu nhiên riêng cho việc nhìn khối lúc nghỉ: nhìn mà không thấy gì thì phần bám không bị ảnh hưởng chút nào. */
+  private readonly aside = ((seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647)(1201);
   private spots: readonly Spot[] = [];
   private colors: number[];
   private badSince = -1;
@@ -159,11 +189,12 @@ export class CubeTracker {
   private takenBack = 0;
 
   /** samples[c]: các mẫu màu đã chụp của màu c. starts: những tư thế có thể có ở khung hình đầu. */
-  constructor(samples: readonly (readonly Rgb[])[], state: CubeState, private starts: readonly Pose[], private readonly random: () => number = Math.random) {
+  constructor(samples: readonly (readonly Rgb[])[], state: CubeState, private starts: readonly Pose[], private random: () => number = Math.random) {
     const pose = starts[0];
     const strict = costTable(samples), lenient = costTable(samples, true);
     this.fit = new PoseFit(strict, lenient);
     this.catchUp = new CatchUp(new FreeFit(strict, lenient), (i, near) => this.candidate(i, near));
+    this.atRest = new AtRest(this.fit, new FreeFit(strict, lenient), (i, near) => this.candidate(i, near));
     this.beam = new Beam(this.fit, new FreeFit(strict, lenient), random, (dice) => (dice() < 0.75 ? this.usualDirection(dice) : this.anyDirection(dice)));
     this.state = this.root = state;
     this.colors = colorsOf(state);
@@ -179,6 +210,8 @@ export class CubeTracker {
     if (this.starts.length) this.begin();
     this.expectSize(time);
     if (this.lost) {
+      const rested = (this.atRest.hopeful || (this.patience > HOPING && this.patience % 4 === 1)) && this.lookAtRest(time);
+      if (rested) { this.patience++; return this.jump(rested); }
       const moves = this.search(frame);
       if (moves) this.seed();
       return { found: moves !== null, pose: this.pose, moves: moves ?? [], undo: this.givenBack() };
@@ -191,8 +224,52 @@ export class CubeTracker {
       else if (this.wrongSince < 0) this.wrongSince = time;
       else if (time - this.wrongSince > MISTAKEN_MS) { this.outdated = true; this.lose(); }
     }
+    if (!this.lost) {
+      const rested = this.wake(time);
+      if (rested) return this.jump(rested, news);
+    }
     // Vừa mất dấu thì các bước phải rút lại (`takenBack`) được báo ở khung sau, tính cả bước vừa báo ở khung này.
     return { found: !this.lost && !(this.badSince >= 0 && time - this.badSince > LOST_MS), pose: this.pose, ...news };
+  }
+  private lookAtRest(time: number, lasting = 0): Glimpse | null {
+    const { random } = this;
+    this.spots = this.fit.spots();
+    this.random = this.aside;
+    const seen = this.atRest.look(this.pose, time, lasting, this.lost ? null : this.state);
+    this.random = random;
+    this.fit.tolerant = !this.lost;
+    // Nhỏ hơn hẳn khối vừa cầm thì là khối khác để ở góc bàn, mà khối để không thì hay là khối đã giải.
+    return seen && seen.pose.cell >= this.usualSmallest ? seen : null;
+  }
+  /** Đang bám mà tay nghỉ: nhìn thẳng xem khối có đúng là khối đang nhớ không. */
+  private wake(time: number): Glimpse | null {
+    const { fit } = this;
+    if (!this.atRest.hopeful && time - this.restedAt < REST_EVERY_MS) return null;
+    this.restedAt = time;
+    const rested = this.lookAtRest(time, STAYING_MS);
+    if (!rested) return null;
+    this.atRest.calm();
+    if (Math.hypot(rested.pose.x - this.pose.x, rested.pose.y - this.pose.y) > SAME_PLACE * this.pose.cell) return null;
+    fit.tolerant = false;
+    const cost = Math.min(...[this.pose, rested.pose].map((pose) => fit.refine(pose, this.colors, null, 0.5, 3).cost));
+    fit.tolerant = true;
+    return rested.cost < cost - REST_BETTER && fit.detail(this.pose, this.colors) < VOUCHED ? rested : null;
+  }
+  /** Vừa nhìn thẳng ra khối là gì. Ở gần khối đang nhớ thì biết luôn đã xoay gì; xa quá thì không đoán. */
+  private jump({ state, pose, misfit }: Glimpse, news: News = { moves: [], undo: 0 }): TrackStep {
+    const undo = this.givenBack() + news.undo, near = CHANGES.find((c) => sameCube(applyMoves(this.state, c.moves), state))?.moves
+      // Đang bám mà hoá ra sai thì khối đang nhớ không đáng tin, tính từ nó sẽ ra những bước chưa từng xoay.
+      ?? (this.lost ? this.catchUp.between(this.colors, colorsOf(sameGrip(state, this.colors))) : null);
+    this.lost = false;
+    if (near) {
+      const turned = applyMoves(this.state, near);
+      this.restore(turned, { ...pose, r: heldAs(pose.r, colorsOf(turned)) });
+    } else this.restore(state, pose);
+    this.usual = usualFrom(misfit);
+    this.regained([]);
+    this.atRest.reset();
+    this.seed();
+    return near ? { found: true, pose: this.pose, moves: [...news.moves, ...near], undo } : { found: true, pose, moves: [], undo, jumped: true };
   }
   private givenBack(): number {
     const n = this.takenBack;
@@ -339,6 +416,7 @@ export class CubeTracker {
     this.guesses = [];
     this.patience = 0;
     this.catchUp.reset();
+    this.atRest.reset();
     this.restore(this.anchor.state, this.anchor.pose);
   }
 
@@ -417,6 +495,8 @@ export class CubeTracker {
     if (this.changed || (this.patience > HOPING && this.patience % 2 === 0)) {
       const caught = this.catchUp.look(frame, anchor.state, anchor.pose);
       if (!caught || (this.changed && !caught.moves.length)) return null;
+      // Chuỗi dài thì gần như lúc nào cũng tìm được một chuỗi vừa khớp vài mặt đang thấy. Khối hay gặp mà cũng khớp thì đáng tin hơn.
+      if (caught.moves.length >= FAR_FETCHED && this.atRest.rivals(caught.pose, caught.cost)) return null;
       this.restore(applyMoves(anchor.state, caught.moves), caught.pose);
       if (this.doubtful(caught.moves)) { this.restore(anchor.state, anchor.pose); return null; }
       this.usual = Math.max(this.usual, usualFrom(fit.refine(caught.pose, this.colors).misfit));

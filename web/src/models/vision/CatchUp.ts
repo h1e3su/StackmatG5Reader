@@ -52,7 +52,7 @@ export class CatchUp {
   }
 
   /** Xem một khung hình. Trả về những bước đã lỡ và tư thế hiện tại khi đã chắc, còn không thì null. */
-  look(frame: Frame, state: CubeState, near: Pose): { moves: readonly Move[]; pose: Pose } | null {
+  look(frame: Frame, state: CubeState, near: Pose): { moves: readonly Move[]; pose: Pose; cost: number } | null {
     const { fit } = this, colors = colorsOf(state);
     fit.load(frame);
     const fresh = Array.from({ length: TRIES }, (_, i) => { const pose = this.propose(i, near); return { pose, cost: fit.glance(pose, colors) }; })
@@ -72,7 +72,11 @@ export class CatchUp {
     if (!this.convincing(best, best.pose, colors)) { this.last = null; this.times = 0; return null; }
     this.times = this.last && follows(this.last, best.from) ? this.times + 1 : 1;
     this.last = best.from;
-    return this.times < AGREE ? null : { moves: best.moves, pose: best.pose };
+    return this.times < AGREE ? null : { moves: best.moves, pose: best.pose, cost: best.misfit * best.seen };
+  }
+  /** Đã nhìn thẳng ra khối: các bước đã lỡ kể từ khối đang nhớ. */
+  between(colors: readonly number[], now: readonly number[]): readonly Move[] | null {
+    return this.missed.between(colors, now);
   }
   /** Đang bám mà thử xem có cách nào giải thích ảnh này hơn hẳn trạng thái đang nhớ không: rỗng là không có. */
   doubt(frame: Frame, state: CubeState, pose: Pose): readonly Move[] {

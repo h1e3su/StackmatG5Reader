@@ -43,6 +43,7 @@ export class WebcamController {
     model.on("captured", () => camera.flash());
     model.on("mismatched", () => toast.show("Sáu mặt chưa khớp nhau, có lẽ khối vừa bị xoay. Đưa lại năm mặt kia nhé."));
     model.on("scanned", ({ rolled, again }) => toast.show(again ? "Đã tự quét lại xong. Danh sách bước tính lại từ đây." : rolled ? `Đã quét xong. Có ${rolled} mặt cầm lệch, web đã tự xoay lại cho đúng.` : "Đã quét xong."));
+    model.on("recognised", () => toast.show("Đã nhận ra khối đang thế nào. Có mấy bước xoay nhanh quá không đọc kịp, nên danh sách bước tính lại từ đây."));
     cfop.on("change", () => this.render());
     scrambles.on("change", () => this.render());
     settings.on("change", () => { this.applySide(); this.render(); });

@@ -61,6 +61,12 @@ export class MissedMoves {
     });
   }
 
+  /** Đã biết chắc khối lúc trước và khối bây giờ (màu 54 nhãn, cùng một cách gọi tên mặt): các bước ở giữa, null nếu xa hơn sáu bước. */
+  between(colors: readonly number[], now: readonly number[]): readonly Move[] | null {
+    const found = this.explain(colors, Float64Array.from({ length: 54 * 6 }, (_, k) => (now[(k / 6) | 0] === k % 6 ? 0 : 1)));
+    return found && found.from.every((k, i) => colors[k] === now[i]) ? found.moves : null;
+  }
+
   /** reads[nhãn * 6 + màu]: nhãn đó mang màu đó thì sai bao nhiêu; toàn 0 là không thấy. null nếu ảnh chưa đủ rõ hoặc không có cách nào. */
   explain(colors: readonly number[], reads: Float64Array): Explanation | null {
     this.prepare(colors);

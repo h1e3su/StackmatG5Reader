@@ -145,6 +145,19 @@ describe("trang webcam, thử bằng webcam giả", { timeout: 60_000 }, () => {
     expect(s.model.state).toEqual(start);
   });
   /** Khối ra khỏi hình hơn bốn giây. */
+  test("xoay cả một công thức PLL nhanh quá không đọc kịp: khối dừng lại là nhận ra, và danh sách bước tính lại từ đầu", () => {
+    const start = applyMoves(solvedState(), parse("R U' R' U' R U R D R' U' R D' R' U2 R'")), s = new Session(scene({ ...GLOSSY }), "behind");
+    let recognised = 0;
+    s.model.on("recognised", () => recognised++);
+    s.scan(start);
+    const r = s.settle(-35, 28, start);
+    expect(s.model.found).toBe(true);
+    s.show({ r, x: 0, y: 0, distance: 9 }, solvedState(), 30);
+    expect(recognised).toBe(1);
+    expect(s.model.found).toBe(true);
+    expect(sameCube(s.model.state!, solvedState())).toBe(true);
+    expect(s.model.moves).toEqual([]);
+  });
   const away = (s: Session, state: readonly number[]): void => s.show({ r: FACE_ON, x: 3, y: 3, distance: 9 }, state, 135);
   const after = (state: readonly number[], alg: string): readonly number[] => applyMoves(state, parse(alg));
 

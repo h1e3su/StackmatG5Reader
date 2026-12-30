@@ -26,6 +26,8 @@ interface WebcamEvents {
   captured: { face: number };
   /** Đã có đủ khối. `rolled` là số mặt bị cầm lệch mà web đã tự xoay lại; `again`: web vừa tự quét lại sau khi mất dấu. */
   scanned: { rolled: number; again: boolean };
+  /** Nhìn ra khối là gì nhưng không đọc kịp những bước vừa xoay: danh sách bước tính lại từ đây. */
+  recognised: undefined;
   /** Tự quét lại đủ sáu mặt nhưng chúng không ghép thành một khối: khối đã bị xoay giữa chừng, hoặc đọc sai màu. */
   mismatched: undefined;
 }
@@ -340,6 +342,12 @@ export class WebcamModel extends Observable<WebcamEvents> {
       this.lastGrip = lastGrip;
     }
     // Bước rút lại mà danh sách không còn (vừa bị xoá) thì bước thay cho nó cũng thuộc phần đã xoá.
+    if (step.jumped) {
+      this.moves = [];
+      this.history = [];
+      this.lastGrip = null;
+      this.emit("recognised", undefined);
+    }
     step.moves.forEach((move, i) => { if (i >= step.undo - known) this.record(move, step.held?.[i]); });
 
     if (!step.found || facesSeen(step.pose, frame.width, frame.height) === 3) this.flatSince = -1;
@@ -362,7 +370,7 @@ export class WebcamModel extends Observable<WebcamEvents> {
     const wavering = !missing && time - this.lastSteady > WAVER_MS;
     const astray = rescan ? !steady : time - this.lastSteady > ASTRAY_MS || (this.tracker!.outdated && !step.found), slow = this.gap > (this.slow ? SLOW_GAP - 8 : SLOW_GAP);
 
-    const changed = step.moves.length > 0 || step.undo > 0 || (rescan !== null && step.found !== this.found) || missing !== this.missing || wavering !== this.wavering || astray !== (rescan !== null) || tooFlat !== this.tooFlat || slow !== this.slow ||
+    const changed = step.moves.length > 0 || step.jumped === true || step.undo > 0 || (rescan !== null && step.found !== this.found) || missing !== this.missing || wavering !== this.wavering || astray !== (rescan !== null) || tooFlat !== this.tooFlat || slow !== this.slow ||
       before?.top !== now?.top || before?.front !== now?.front;
     this.found = step.found;
     this.missing = missing;
