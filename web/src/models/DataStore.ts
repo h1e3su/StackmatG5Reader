@@ -1,6 +1,6 @@
 import { cleanLook } from "./look";
 import { Observable } from "./Observable";
-import type { Alg, AppData, CfopData, Part, Penalty, SessionData, Settings, Solve, Theme } from "./types";
+import type { Alg, AppData, CfopData, Part, Penalty, SessionData, Settings, Solve } from "./types";
 
 /** Phần của localStorage mà ứng dụng dùng tới. */
 export type KeyValueStore = Pick<Storage, "getItem" | "setItem">;
@@ -23,7 +23,6 @@ const text = (v: unknown, max: number): string => (typeof v === "string" ? v.sli
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 export const HOLD_CHOICES = [0, 300, 550, 1000] as const;
-const THEMES: readonly Theme[] = ["auto", "light", "dark"];
 
 function cleanSettings(raw: unknown): Settings {
   const v = object(raw);
@@ -31,7 +30,6 @@ function cleanSettings(raw: unknown): Settings {
     hold: HOLD_CHOICES.find((h) => h === v.hold) ?? 300,
     inspection: v.inspection === true,
     hideRunning: v.hideRunning === true,
-    theme: THEMES.find((t) => t === v.theme) ?? "auto",
     cameraSide: v.cameraSide === "behind" ? "behind" : "front",
   };
 }
@@ -75,7 +73,8 @@ function cleanCfop(raw: unknown): CfopData {
 export const cleanData = (raw: unknown): AppData => {
   const v = object(raw);
   return {
-    settings: cleanSettings(v.settings), sessions: cleanSessions(v.sessions), cfop: cleanCfop(v.cfop), look: cleanLook(object(v.look)),
+    settings: cleanSettings(v.settings), sessions: cleanSessions(v.sessions), cfop: cleanCfop(v.cfop),
+    look: cleanLook(object(v.look), object(v.settings).theme),
   };
 };
 
@@ -93,7 +92,12 @@ export class DataStore extends Observable<StoreEvents> {
   }
 
   private readAll(): AppData {
-    return cleanData(Object.fromEntries(PARTS.map((p) => [p, this.read(p)])));
+    const raw = Object.fromEntries(PARTS.map((p) => [p, this.read(p)])), data = cleanData(raw);
+    // Bản cũ để theme trong settings. Chép sang ngay, vì lần lưu settings tới sẽ làm mất nó.
+    if (object(raw.settings).theme !== undefined && object(raw.look).theme === undefined) {
+      try { this.storage.setItem(keyOf("look"), JSON.stringify(data.look)); } catch { /* hết chỗ thì về theme mặc định */ }
+    }
+    return data;
   }
   private read(part: Part): unknown {
     let raw: string | null = null;

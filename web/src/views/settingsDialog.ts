@@ -1,11 +1,10 @@
-import type { Settings, Theme } from "../models/types";
+import type { Settings } from "../models/types";
 import { openDialog } from "./dialogs";
 import { byId, find } from "./html";
 
 export type SettingsAnswer = { kind: "save"; settings: Settings } | { kind: "restore"; file: File };
 
 const HOLD_LABELS: readonly [number, string][] = [[0, "Không cần giữ"], [300, "0,3 giây"], [550, "0,55 giây (giống Stackmat)"], [1000, "1 giây"]];
-const THEME_LABELS: readonly [Theme, string][] = [["auto", "Theo hệ thống"], ["light", "Sáng"], ["dark", "Tối"]];
 
 export async function askSettings(current: Settings, onBackup: () => void): Promise<SettingsAnswer | null> {
   const options = (list: readonly (readonly [string | number, string])[], value: string | number): string =>
@@ -18,7 +17,6 @@ export async function askSettings(current: Settings, onBackup: () => void): Prom
      <label class="field"><span>Thời gian giữ phím trước khi được thả</span><select name="hold">${options(HOLD_LABELS, current.hold)}</select></label>
      ${check("inspection", "Quan sát 15 giây trước khi giải", current.inspection)}
      ${check("hideRunning", "Ẩn số khi đang giải", current.hideRunning)}
-     <label class="field"><span>Giao diện</span><select name="theme">${options(THEME_LABELS, current.theme)}</select></label>
      <h3>Sao lưu</h3>
      <p class="soft">Kết quả và công thức chỉ nằm trong trình duyệt này. Hãy tải file sao lưu nếu bạn sắp xoá dữ liệu duyệt web hoặc đổi máy.</p>
      <div class="row"><button type="button" id="backup">Tải file sao lưu</button><button type="button" id="restore">Khôi phục từ file</button><input type="file" id="file" accept="application/json,.json" hidden></div>
@@ -38,7 +36,6 @@ export async function askSettings(current: Settings, onBackup: () => void): Prom
       hold: Number(form.get("hold")),
       inspection: form.has("inspection"),
       hideRunning: form.has("hideRunning"),
-      theme: form.get("theme") as Theme,
     },
   };
 }

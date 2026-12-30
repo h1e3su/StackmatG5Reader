@@ -186,7 +186,7 @@ describe("DataStore", () => {
     const store = new DataStore(memory());
     new SessionModel(store).addSolve(1234, 2, "R U");
     new CfopModel(store).addAlg("OLL-1", "R U", "n");
-    new SettingsModel(store).update({ inspection: true, theme: "dark" });
+    new SettingsModel(store).update({ inspection: true });
     expect(DataStore.parseBackup(store.exportBackup())).toEqual(store.data);
     expect(() => DataStore.parseBackup("abc")).toThrow(BackupError);
     expect(() => DataStore.parseBackup('{"x":1}')).toThrow(BackupError);
@@ -194,7 +194,7 @@ describe("DataStore", () => {
   test("bỏ dữ liệu sai kiểu, giữ lại bản gốc nếu hỏng", () => {
     const kv = memory({ "cubetimer.cfop": "{hỏng", "cubetimer.settings": '{"hold":12,"inspection":"yes","theme":"dark"}' });
     const store = new DataStore(kv);
-    expect(store.data.settings).toEqual({ hold: 300, inspection: false, hideRunning: false, theme: "dark", cameraSide: "front" });
+    expect(store.data.settings).toEqual({ hold: 300, inspection: false, hideRunning: false, cameraSide: "front" });
     expect(kv.all["cubetimer.cfop.hong"]).toBe("{hỏng");
   });
   test("tab khác vừa ghi thì đọc lại; ghi lỗi thì báo", () => {

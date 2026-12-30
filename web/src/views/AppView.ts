@@ -1,10 +1,9 @@
-import type { Theme } from "../models/types";
 import { byId } from "./html";
 
 export type PageName = "timer" | "cfop" | "webcam";
 const TITLES: Readonly<Record<PageName, string>> = { timer: "Bấm giờ", cfop: "CFOP", webcam: "Webcam" };
 
-/** Khung ngoài: thanh điều hướng, trang đang mở, giao diện sáng tối, cảnh báo lưu trữ. */
+/** Khung ngoài: thanh điều hướng, trang đang mở, cảnh báo lưu trữ. */
 export class AppView {
   private readonly warning = byId("storage-warning");
 
@@ -20,10 +19,6 @@ export class AppView {
     document.title = `${TITLES[page]} · Cube Timer`;
     // Trả phím cách cho đồng hồ thay vì để nó bấm lại liên kết vừa chọn.
     if (page === "timer") (document.activeElement as HTMLElement | null)?.blur();
-  }
-  applyTheme(theme: Theme): void {
-    if (theme === "auto") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
   }
   warnStorage(kind: "read" | "write"): void {
     this.warning.textContent = kind === "write"

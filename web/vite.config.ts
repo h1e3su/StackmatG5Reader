@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import { saveClips } from "./tools/saveClips.mjs";
 
@@ -7,4 +8,6 @@ export default defineConfig(({ mode }) => ({
   server: { port: 5178, strictPort: true },
   preview: { port: 5178, strictPort: true },
   build: { target: "es2022" },
+  // Vitest mặc định đọc CSS thành rỗng; bài đo tương phản cần màu thật.
+  test: { css: { include: /themes\.css/ } },
 }));
