@@ -7,15 +7,24 @@ import { ClassroomStore } from "./classroom.ts";
 import { object, text, whole } from "./clean.ts";
 import type { Db } from "./db.ts";
 import { badRequest, HttpError, notFound } from "./errors.ts";
+import { ReviewStore, type ReviewOptions, type Viewer } from "./reviews.ts";
 import { cleanChanges, UserData } from "./userData.ts";
+import { sendVideo } from "./videoFile.ts";
+import { VIDEO_TYPE } from "../src/models/video/limits.ts";
 
 export interface ApiOptions extends AuthOptions {
   db: Db;
   /** Đứng sau proxy https: tin X-Forwarded-For và chỉ gửi cookie qua https. */
   behindProxy?: boolean;
+  /** Chỗ giữ video và AI nhận xét. Không có thì không mở các đường dẫn /api/reviews. */
+  reviews?: ReviewOptions;
 }
-/** Trả về false nếu đường dẫn không thuộc /api. */
-export type ApiHandler = (req: IncomingMessage, res: ServerResponse) => boolean;
+export interface ApiHandler {
+  /** Trả về false nếu đường dẫn không thuộc /api. */
+  (req: IncomingMessage, res: ServerResponse): boolean;
+  /** Chờ tới khi AI xem hết các bài đang xếp hàng. */
+  settled(): Promise<void>;
+}
 
 /** anyone: chưa đăng nhập cũng được. signedIn: kể cả khi còn dùng mật khẩu tạm. */
 type Access = "anyone" | "signedIn" | "user" | "teacher" | "student" | "admin";
@@ -27,10 +36,13 @@ interface Call {
   params: string[];
   query: URLSearchParams;
   body: unknown;
+  req: IncomingMessage;
   signIn: (login: Login) => { user: User };
   signOut: () => void;
 }
+/** Trả về hàm nghĩa là tự gửi câu trả lời, không phải JSON. */
 type Handler = (call: Call) => unknown;
+type Reply = (res: ServerResponse) => void;
 
 const ADMIN_ONLY = "Chỉ quản trị viên làm được việc này.";
 const SMALL_BODY = 64 * 1024, DATA_BODY = 16 * 1024 * 1024;
@@ -63,7 +75,7 @@ function refuseOtherSites(req: IncomingMessage): void {
   if (foreign) throw new HttpError(403, "other_site", "Yêu cầu đến từ trang khác nên bị từ chối.");
 }
 
-export function createApi({ db, behindProxy = false, ...options }: ApiOptions): ApiHandler {
+export function createApi({ db, behindProxy = false, reviews: reviewOptions, ...options }: ApiOptions): ApiHandler {
   const now = options.now ?? Date.now;
   const auth = new Auth(db, options), data = new UserData(db), classroom = new ClassroomStore(db, auth, data, now);
   const admin = new AdminStore(db, auth, classroom);
@@ -104,16 +116,18 @@ export function createApi({ db, behindProxy = false, ...options }: ApiOptions): 
 
   on("GET", "homework", "student", ({ user }) => classroom.homeworkOf(user.id));
 
-  /** Việc ở lớp học, luôn làm cho đúng một thầy cô: chính người gọi, hoặc người mà quản trị ghi ở ?teacher=<mã>. */
+  /** Thầy cô mà lời gọi này làm việc cho: chính người gọi, hoặc người mà quản trị ghi ở ?teacher=<mã>. */
+  const teacherOf = ({ user, query }: Call): string => {
+    const id = query.get("teacher") ?? user.id;
+    if (id !== user.id) {
+      if (!user.admin) throw new HttpError(403, "wrong_role", ADMIN_ONLY);
+      admin.teacher(id);
+    }
+    return id;
+  };
+  /** Việc ở lớp học, luôn làm cho đúng một thầy cô. */
   const forTeacher = (method: string, path: string, run: (teacherId: string, call: Call) => unknown): void =>
-    on(method, path, "teacher", (call) => {
-      const id = call.query.get("teacher") ?? call.user.id;
-      if (id !== call.user.id) {
-        if (!call.user.admin) throw new HttpError(403, "wrong_role", ADMIN_ONLY);
-        admin.teacher(id);
-      }
-      return run(id, call);
-    });
+    on(method, path, "teacher", (call) => run(teacherOf(call), call));
   forTeacher("GET", "classroom", (id) => classroom.overview(id));
   forTeacher("POST", "classes", (id, { body }) => classroom.addClass(id, body));
   forTeacher("PATCH", "classes/*", (id, { params, body }) => classroom.renameClass(id, params[0], body));
@@ -126,6 +140,29 @@ export function createApi({ db, behindProxy = false, ...options }: ApiOptions): 
   forTeacher("PATCH", "students/*", (id, { params, body }) => classroom.renameStudent(id, params[0], body));
   forTeacher("POST", "students/*/password", (id, { params }) => classroom.resetPassword(id, params[0]));
   forTeacher("GET", "students/*/results", (id, { params }) => classroom.results(id, params[0]));
+  forTeacher("PUT", "students/*/ai", (id, { params, user }) => classroom.allowAi(id, params[0], true, user.id));
+  forTeacher("DELETE", "students/*/ai", (id, { params, user }) => classroom.allowAi(id, params[0], false, user.id));
+
+  const reviews = reviewOptions && new ReviewStore(db, now, reviewOptions);
+  if (reviews) {
+    /** Việc mà cả học sinh lẫn thầy cô làm được, mỗi bên trong phần của mình. */
+    const forBoth = (method: string, path: string, run: (who: Viewer, call: Call) => unknown): void =>
+      on(method, path, "user", (call) => run(call.user.role === "student" ? { role: "student", id: call.user.id } : { role: "teacher", id: teacherOf(call) }, call));
+    forBoth("GET", "reviews", (who) => reviews.list(who));
+    on("POST", "reviews", "student", ({ user, body }) => reviews.add(user.id, body));
+    on("PUT", "reviews/*/video", "student", ({ user, params, req }) => {
+      if (req.headers["content-type"] !== VIDEO_TYPE) throw new HttpError(415, "not_video", "Chỉ nhận video WebM do trang nộp bài tạo ra.");
+      return reviews.receive(user.id, params[0], req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>);
+    });
+    forBoth("GET", "reviews/*/video", (who, { params, req }): Reply => {
+      const file = reviews.video(who, params[0]);
+      return (res) => sendVideo(req, res, file);
+    });
+    forBoth("DELETE", "reviews/*/video", (who, { params }) => reviews.removeVideo(who, params[0]));
+    forBoth("DELETE", "reviews/*", (who, { params }) => reviews.remove(who, params[0]));
+    forBoth("POST", "reviews/*/ask", (who, { params, body }) => reviews.askAgain(who, params[0], body));
+    forTeacher("PATCH", "reviews/*", (id, { params, body, user }) => reviews.edit(id, params[0], body, user.id));
+  }
 
   on("GET", "admin", "admin", () => admin.overview());
   on("POST", "teachers", "admin", ({ body }) => admin.addTeacher(body));
@@ -155,7 +192,7 @@ export function createApi({ db, behindProxy = false, ...options }: ApiOptions): 
     const forwarded = behindProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)?.trim() : "";
     return found.run({
       get user() { if (!user) throw new Error("Đường dẫn này không yêu cầu đăng nhập"); return user; },
-      token, address: forwarded || req.socket.remoteAddress || "?",
+      req, token, address: forwarded || req.socket.remoteAddress || "?",
       params: found.path.exec(url.pathname)!.slice(1), query: url.searchParams,
       body: hasBody ? await readBody(req, url.pathname === "/api/data" ? DATA_BODY : SMALL_BODY) : undefined,
       signIn: (login) => { setCookie(res, login.token, login.remember ? LONG_LOGIN / 1000 : null); return { user: login.user }; },
@@ -163,7 +200,7 @@ export function createApi({ db, behindProxy = false, ...options }: ApiOptions): 
     });
   };
 
-  return (req, res) => {
+  const handle = (req: IncomingMessage, res: ServerResponse): boolean => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname !== "/api" && !url.pathname.startsWith("/api/")) return false;
     const send = (status: number, body: unknown): void => {
@@ -176,7 +213,7 @@ export function createApi({ db, behindProxy = false, ...options }: ApiOptions): 
       if (!req.complete) res.setHeader("connection", "close");
       res.end(JSON.stringify(body ?? {}));
     };
-    answer(req, res, url).then((body) => send(200, body), (e: unknown) => {
+    answer(req, res, url).then((body) => { if (typeof body === "function") (body as Reply)(res); else send(200, body); }).catch((e: unknown) => {
       if (!(e instanceof HttpError)) {
         console.error("Lỗi máy chủ:", req.method, url.pathname, e);
         e = new HttpError(500, "server_error", "Máy chủ gặp lỗi. Hãy thử lại sau.");
@@ -187,4 +224,5 @@ export function createApi({ db, behindProxy = false, ...options }: ApiOptions): 
     });
     return true;
   };
+  return Object.assign(handle, { settled: async () => { await reviews?.settled(); } });
 }

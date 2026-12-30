@@ -98,6 +98,8 @@ export interface StudentInfo {
   resetRequestedAt: number | null;
   solves: number;
   lastSolveAt: number | null;
+  /** Thầy cô đã xác nhận em này đủ 18 tuổi, nên video của em được gửi cho AI nếu em đồng ý. */
+  aiAllowed: boolean;
 }
 /** Mọi thứ một thầy thấy ở trang lớp học. */
 export interface Classroom {
@@ -118,6 +120,91 @@ export interface StudentResults {
   sessions: SessionData;
   learning: number;
   done: number;
+}
+
+// ---------- Nhận xét bài giải qua video ----------
+/** web: web tự đọc từ video. student: học sinh đánh dấu trên video. */
+export type MeasuredBy = "web" | "student";
+export interface Pause {
+  /** Dừng tay từ lúc nào, tính từ lúc bắt đầu giải (ms). */
+  at: number;
+  length: number;
+}
+/** Số đo của một lượt giải. Mọi thời gian là mili giây tính từ lúc bắt đầu giải; null là không đo được. */
+export interface SolveMeasures {
+  /** Cả lượt giải, cũng là độ dài của video đã nộp. */
+  total: number;
+  /** Lúc xong cross, F2L và OLL. */
+  cross: number | null;
+  f2l: number | null;
+  oll: number | null;
+  stagesBy: MeasuredBy | null;
+  pauses: Pause[] | null;
+  /** moves: khoảng trống giữa hai bước đã nhận ra. motion: hình gần như đứng yên, chỉ là ước lượng. */
+  pausesBy: "moves" | "motion" | null;
+  /** Ba số này chỉ có khi web bám được khối từ đầu tới cuối. */
+  moves: number | null;
+  /** Số bước xoay đi rồi xoay ngược lại ngay. */
+  wasted: number | null;
+  /** Số lần xoay cả khối trong tay. */
+  rotations: number | null;
+}
+export interface Feedback {
+  summary: string;
+  stages: { cross: string; f2l: string; oll: string; pll: string };
+  pauses: string;
+  moves: string;
+  good: string[];
+  improve: string[];
+  practice: string[];
+}
+export interface NewReview {
+  measures: SolveMeasures;
+  scramble: string;
+  note: string;
+  /** Học sinh đồng ý gửi video này cho AI. */
+  consent: boolean;
+}
+/** upload: chưa gửi xong video. asking: đang chờ AI. manual: không nhờ AI, chờ thầy cô. */
+export type ReviewStatus = "upload" | "asking" | "done" | "failed" | "manual";
+export interface Review {
+  id: string;
+  studentId: string;
+  studentName: string;
+  createdAt: number;
+  scramble: string;
+  note: string;
+  measures: SolveMeasures;
+  consent: boolean;
+  /** Cỡ video tính bằng byte; null là video đã bị xoá. */
+  videoSize: number | null;
+  status: ReviewStatus;
+  /** Vì sao AI chưa nhận xét được, để hiện cho người dùng. */
+  problem: string;
+  /** Bản đang có hiệu lực: bản thầy cô sửa nếu có, không thì bản của AI. */
+  feedback: Feedback | null;
+  /** AI nào đã viết; rỗng là AI chưa viết gì. */
+  aiName: string;
+  /** Thầy cô đã sửa hoặc tự viết. */
+  editedBy: string;
+  editedAt: number | null;
+  /** Bản gốc của AI khi thầy cô đã sửa. Chỉ thầy cô nhận được. */
+  aiFeedback?: Feedback;
+}
+export interface ReviewList {
+  ai: {
+    /** Tên để hiện, ví dụ "Google Gemini". */
+    name: string;
+    /** AI giả của bản chạy thử: không gửi gì ra ngoài. */
+    fake: boolean;
+    /** Máy chủ đã có khoá. */
+    ready: boolean;
+    /** Học sinh: thầy cô đã cho dùng chưa. Thầy cô: luôn là true. */
+    allowed: boolean;
+    /** Số lần còn được nhờ trong 24 giờ. Thầy cô nhận được null. */
+    left: number | null;
+  };
+  reviews: Review[];
 }
 
 // ---------- Quản trị ----------

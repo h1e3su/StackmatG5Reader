@@ -1,7 +1,7 @@
 import { byId } from "./html";
 
-export type PageName = "timer" | "cfop" | "webcam" | "class" | "admin" | "login";
-const TITLES: Readonly<Record<PageName, string>> = { timer: "Bấm giờ", cfop: "CFOP", webcam: "Webcam", class: "Lớp học và bài tập", admin: "Quản trị", login: "Đăng nhập" };
+export type PageName = "timer" | "cfop" | "webcam" | "class" | "video" | "admin" | "login";
+const TITLES: Readonly<Record<PageName, string>> = { timer: "Bấm giờ", cfop: "CFOP", webcam: "Webcam", class: "Lớp học và bài tập", video: "Video bài giải", admin: "Quản trị", login: "Đăng nhập" };
 
 /** Khung ngoài: thanh điều hướng, trang đang mở, cảnh báo lưu trữ. */
 export class AppView {

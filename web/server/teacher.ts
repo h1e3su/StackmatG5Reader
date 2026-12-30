@@ -1,28 +1,11 @@
 /** Lệnh tạo tài khoản thầy cô, đặt lại mật khẩu và cho quyền quản trị, chạy ngay trên máy giữ dữ liệu. */
-import { createInterface } from "node:readline";
-import { Writable } from "node:stream";
 import { Auth, cleanUsername } from "./auth.ts";
 import { openDb } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { DB_PATH } from "./paths.ts";
+import { openTerminal } from "./terminal.ts";
 
-/** Không in ký tự đang gõ khi nhập mật khẩu. */
-let hidden = false;
-const screen = new Writable({ write(chunk, _, done) { if (!hidden) process.stdout.write(chunk); done(); } });
-const terminal = createInterface({ input: process.stdin, output: screen, terminal: process.stdin.isTTY });
-terminal.on("SIGINT", () => process.exit(130));
-/** Giữ lại cả những dòng gõ trước khi kịp hỏi. */
-const lines = terminal[Symbol.asyncIterator]();
-async function ask(question: string, secret = false): Promise<string> {
-  terminal.setPrompt(question);
-  terminal.prompt();
-  hidden = secret;
-  const { value, done } = await lines.next() as IteratorResult<string>;
-  if (hidden) process.stdout.write("\n");
-  hidden = false;
-  if (done) throw new HttpError(400, "bad_request", "Đã huỷ, chưa thay đổi gì.");
-  return value;
-}
+const { ask, close } = openTerminal();
 async function askPassword(): Promise<string> {
   const first = await ask("Mật khẩu (ít nhất 8 ký tự, không hiện khi gõ): ", true);
   if (first !== await ask("Gõ lại mật khẩu: ", true)) throw new HttpError(400, "bad_request", "Hai lần gõ không giống nhau.");
@@ -55,6 +38,6 @@ try {
   console.error(e.message);
   process.exitCode = 1;
 } finally {
-  terminal.close();
+  close();
   db.close();
 }

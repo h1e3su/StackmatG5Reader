@@ -6,9 +6,10 @@ import { createReadStream, statSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { realReviewer } from "./aiKey.ts";
 import { createApi } from "./app.ts";
 import { openDb } from "./db.ts";
-import { DB_PATH } from "./paths.ts";
+import { DB_PATH, VIDEO_DIR } from "./paths.ts";
 
 const dist = resolve(fileURLToPath(new URL("../dist", import.meta.url)));
 const port = Number(process.env.PORT || 5178), behindProxy = process.env.CUBETIMER_PROXY === "1";
@@ -25,7 +26,7 @@ if (!isFile(join(dist, "index.html"))) {
   console.error("Chưa có bản build. Hãy chạy: npm run build");
   process.exit(1);
 }
-const db = openDb(DB_PATH), api = createApi({ db, behindProxy });
+const db = openDb(DB_PATH), reviewer = realReviewer(), api = createApi({ db, behindProxy, reviews: { folder: VIDEO_DIR, reviewer } });
 if (!db.prepare("SELECT 1 FROM users WHERE role = 'teacher' LIMIT 1").get()) console.log("Chưa có tài khoản thầy cô. Tạo bằng lệnh: npm run teacher:add");
 
 const server = createServer((req, res) => {
@@ -46,4 +47,4 @@ const server = createServer((req, res) => {
   if (req.method === "HEAD") return res.end();
   createReadStream(path).on("error", () => res.destroy()).pipe(res);
 });
-server.listen(port, "localhost", () => console.log(`Cube Timer: http://localhost:${port}\nDữ liệu: ${DB_PATH}`));
+server.listen(port, "localhost", () => console.log(`Cube Timer: http://localhost:${port}\nDữ liệu: ${DB_PATH}\nAI nhận xét video: ${reviewer.ready() ? reviewer.name : "chưa có khoá, thầy cô tự nhận xét (thêm bằng: npm run ai:key)"}`));

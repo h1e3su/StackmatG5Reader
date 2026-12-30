@@ -23,6 +23,7 @@ export async function addDemoAccounts(db: Db): Promise<void> {
   }
   db.prepare("UPDATE users SET must_change_password = 1 WHERE username = ?").run(DEMO_NEW_STUDENT.username);
   const an = String(db.prepare("SELECT id FROM users WHERE username = ?").get(DEMO_STUDENT.username)?.id);
+  classroom.allowAi(teacher.id, an, true, teacher.id); // để thử được AI giả ngay; em thứ hai thì chưa được xác nhận
   classroom.addHomework(teacher.id, classId, { title: "Giải 12 lượt", note: "Nhớ quan sát trước khi giải.", solveCount: 12, dueAt: Date.now() + 5 * 86_400_000 });
   const start = Date.now() - 3 * 86_400_000;
   data.push(an, 0, {

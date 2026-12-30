@@ -105,7 +105,7 @@ export class ClassView {
       ${forgot.map((s) => `<div class="panel class-head"><p><strong>${esc(s.name)}</strong> báo quên mật khẩu (${esc(s.username)}).</p>${actionButton("reset", s.id, "Cấp mật khẩu tạm", ' class="primary"')}</div>`).join("")}
       <div class="class-head">
         <nav class="tabs" aria-label="Các lớp">${classes.map((c) => tab(c.id, c.name, c.studentIds.length)).join("")}${loose.length ? tab(NO_CLASS, "Chưa có lớp", loose.length) : ""}</nav>
-        ${actionButton("new-class", "", "Tạo lớp", classes.length ? "" : ' class="primary"')}
+        <div class="row"><a class="button" href="${this.base === "#class" ? "#video" : `${this.base}/video`}">Video bài giải</a>${actionButton("new-class", "", "Tạo lớp", classes.length ? "" : ' class="primary"')}</div>
       </div>
       ${current ? this.classHtml(current, students.filter((s) => current.studentIds.includes(s.id)), homework.filter((h) => h.classId === current.id))
         : open === NO_CLASS && loose.length ? `<section><p class="soft">Các em này chưa ở trong lớp nào. Mở một lớp rồi bấm Thêm học sinh để xếp vào.</p>${this.studentsHtml(loose, null)}</section>`
@@ -162,7 +162,7 @@ export class ClassView {
   // ---------- Học sinh ----------
   showHomework(items: readonly MyHomework[]): void {
     const now = Date.now();
-    redraw(this.page, `<h1>Bài thầy cô giao</h1>${items.length ? "" : `<p class="empty">Chưa có bài nào. Khi thầy cô giao bài, bài sẽ hiện ở đây.</p>`}
+    redraw(this.page, `<div class="class-head"><h1>Bài thầy cô giao</h1><a class="button" href="#video">Nộp video bài giải</a></div>${items.length ? "" : `<p class="empty">Chưa có bài nào. Khi thầy cô giao bài, bài sẽ hiện ở đây.</p>`}
       ${items.map(({ homework: h, done, algs }) => `<article class="panel homework">
         <div class="class-head"><div><h2>${esc(h.title)}</h2><p class="soft">${esc(h.className)}. ${goal(h)}.</p></div>${STATE[stateOf(h, done, now)]}</div>
         ${h.note ? `<p>${esc(h.note)}</p>` : ""}

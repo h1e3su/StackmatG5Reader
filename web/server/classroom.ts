@@ -47,14 +47,14 @@ export class ClassroomStore {
   /** @param teacherId null là học sinh của mọi thầy cô, chỉ dành cho quản trị */
   students(teacherId: string | null): StudentInfo[] {
     return this.db.prepare(`
-      SELECT u.id, u.teacher_id, u.name, u.username, u.must_change_password, u.reset_requested_at,
+      SELECT u.id, u.teacher_id, u.name, u.username, u.must_change_password, u.reset_requested_at, u.adult_confirmed_at,
         (SELECT count(*) FROM solves s WHERE s.user_id = u.id) AS solves,
         (SELECT max(solved_at) FROM solves s WHERE s.user_id = u.id) AS last
       FROM users u WHERE u.role = 'student' AND (? IS NULL OR u.teacher_id = ?)`).all(teacherId, teacherId)
       .map((s): StudentInfo => ({
         id: String(s.id), teacherId: String(s.teacher_id), name: String(s.name), username: String(s.username),
         mustChangePassword: s.must_change_password === 1, resetRequestedAt: numberOrNull(s.reset_requested_at),
-        solves: Number(s.solves), lastSolveAt: numberOrNull(s.last),
+        solves: Number(s.solves), lastSolveAt: numberOrNull(s.last), aiAllowed: s.adult_confirmed_at !== null,
       }))
       .sort((a, b) => a.name.localeCompare(b.name, "vi"));
   }
@@ -94,6 +94,11 @@ export class ClassroomStore {
   renameStudent(teacherId: string, studentId: string, raw: unknown): void {
     this.ownStudent(teacherId, studentId);
     this.db.prepare("UPDATE users SET name = ? WHERE id = ?").run(name(object(raw, "học sinh").name, "tên học sinh", 60), studentId);
+  }
+  /** Thầy cô xác nhận em này đủ 18 tuổi, hoặc rút lại. Rút lại thì từ lúc đó không video nào của em được gửi cho AI nữa. */
+  allowAi(teacherId: string, studentId: string, allowed: boolean, by: string): void {
+    this.ownStudent(teacherId, studentId);
+    this.db.prepare("UPDATE users SET adult_confirmed_at = ?, adult_confirmed_by = ? WHERE id = ?").run(allowed ? this.now() : null, allowed ? by : null, studentId);
   }
   async resetPassword(teacherId: string, studentId: string): Promise<NewPassword> {
     const s = this.ownStudent(teacherId, studentId);

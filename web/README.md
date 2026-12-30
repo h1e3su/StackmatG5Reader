@@ -27,6 +27,7 @@ Mở http://localhost:5178 bằng Chrome hoặc Edge. Cổng được giữ cố
 | `npm run teacher:add` | Tạo tài khoản thầy cô |
 | `npm run teacher:password` | Đặt lại mật khẩu thầy cô |
 | `npm run admin:add`, `npm run admin:remove` | Cho hoặc bỏ quyền quản trị của một thầy cô |
+| `npm run ai:key`, `npm run ai:key:remove` | Nhập hoặc xoá khoá Gemini cho phần nhận xét video |
 | `npm run demo` | Bản để thử ở cổng 5188, có sẵn tài khoản thử, dữ liệu riêng |
 
 ## Tài khoản, lớp học
@@ -42,11 +43,34 @@ Không đăng nhập thì web dùng như bình thường, kết quả nằm tron
 - **Quản trị:** thầy cô có thêm quyền, cho bằng `npm run admin:add`. Trang **Quản trị** thay cho mục Lớp học: thấy mọi thầy cô và học sinh, thêm thầy cô, cấp lại mật khẩu. Bấm vào tên thầy cô để mở lớp của họ và làm thay mọi việc; bấm vào tên mình để mở lớp của mình.
 - Lần đầu đăng nhập, web hỏi có đưa kết quả đang có trên máy vào tài khoản không. Bản trên máy vẫn được giữ.
 - Mất mạng hoặc tắt máy chủ thì vẫn bấm giờ được, có lại thì web tự gửi bù.
-- Dữ liệu nằm ở `data/cubetimer.db` cạnh thư mục `web`. Muốn sao lưu thì tắt web rồi chép cả thư mục `data`.
-- Tài khoản thử của `npm run demo` ghi trong `server/demo.ts`. Muốn làm lại từ đầu thì xoá `data/demo.db`.
+- Dữ liệu nằm ở `data/cubetimer.db` và `data/videos/` cạnh thư mục `web`. Muốn sao lưu thì tắt web rồi chép cả thư mục `data`.
+- Tài khoản thử của `npm run demo` ghi trong `server/demo.ts`. Muốn làm lại từ đầu thì xoá `data/demo.db` và `data/demo-videos/`.
 - Nút "Ghi 10 giây" ở trang Webcam chỉ lưu được khi chạy bằng `npm run dev`.
 
 Thiết kế cơ sở dữ liệu, quyền và cách đồng bộ: [server/DATABASE.md](server/DATABASE.md).
+
+## Nộp video bài giải
+
+Học sinh vào **Bài tập**, bấm **Nộp video bài giải**; thầy cô vào **Lớp học**, bấm **Video bài giải**.
+
+1. Học sinh chọn video rồi đánh dấu lúc bắt đầu và lúc giải xong. Đánh dấu thêm lúc xong cross, F2L, OLL thì có thời gian từng giai đoạn.
+2. Trình duyệt đo và nén đoạn đã chọn, cho xem lại đúng thứ sẽ gửi, rồi học sinh mới nộp.
+3. Nếu được phép, AI viết nhận xét và học sinh thấy ngay, có ghi rõ là do AI viết. Thầy cô sửa thì bản của thầy cô thay cho bản của AI. Không có AI thì thầy cô tự viết.
+
+- **Đếm bước:** chỉ làm được khi đầu video có cảnh đưa lần lượt sáu mặt vào camera như ở trang Webcam, và web bám được khối từ đầu tới lúc giải xong. Không chắc thì web ghi là không đo được, AI cũng không được đoán số.
+- **Video đi đâu:** video gốc ở lại trên máy học sinh. Máy chủ chỉ nhận đoạn đã chọn, thu nhỏ, không tiếng, không có thông tin máy quay hay nơi quay, dài tối đa 4 phút, nặng tối đa 14 MB. Nó nằm trong `data/videos/` tới khi học sinh hoặc thầy cô xoá. Mỗi em giữ được 30 video.
+- **Chỉ gửi cho Google khi đủ cả ba điều:** máy chủ có khoá, thầy cô đã xác nhận em đó đủ 18 tuổi (nút **Ai được dùng AI**), và chính em đó đồng ý cho video ấy. Tên học sinh không được gửi. Google có thể giữ nội dung tới 55 ngày để chống lạm dụng.
+- Cần Chrome hoặc Edge bản mới. Đo có thể mất gấp vài lần độ dài đoạn đã chọn.
+
+### Bật AI
+
+Chạy `npm run ai:key` trên máy chạy web rồi dán khoá Gemini. Khoá được thử bằng một câu hỏi ngắn, ghi vào `data/gemini.key`, và không bao giờ xuống trình duyệt. Cũng có thể đặt biến môi trường `GEMINI_API_KEY`. Đổi model bằng `GEMINI_MODEL`; mặc định là `gemini-helium`.
+
+- Dự án Google của khoá phải bật thanh toán. Ở gói miễn phí, người của Google có thể xem video.
+- Mỗi lần nhận xét tốn cỡ 0.10 tới 0.12 USD, ước tính theo bảng giá tháng 12/2026. Mỗi em được nhờ AI 5 lần trong 24 giờ, cả máy chủ 200 lần.
+- **Điều khoản:** Gemini API cấm dùng trong trang web mà người dưới 18 tuổi có thể vào. Web chỉ gửi video của em đã được xác nhận đủ 18 tuổi, nhưng nếu lớp có em nhỏ hơn cùng dùng web thì như vậy có thể vẫn chưa đủ. Khi đó đừng bật AI; phần nộp video và thầy cô nhận xét vẫn dùng được.
+
+`npm run demo` dùng AI giả: không gửi gì ra ngoài, nhận xét là câu mẫu.
 
 ## Timer Bluetooth
 
@@ -114,7 +138,8 @@ src/
     WebcamModel    Các pha quét, sửa màu, bám theo khối
     ScrambleModel  Hàng chờ scramble, tính ở Web Worker
     SettingsModel, DataStore, stats
-    account/       Đăng nhập, gọi máy chủ, đồng bộ, lớp học và bài tập
+    account/       Đăng nhập, gọi máy chủ, đồng bộ, lớp học, bài tập và bài nộp bằng video
+    video/         Đo một video bài giải: chuyển động, giai đoạn, số bước; ghi file WebM
   views/           Vẽ HTML/SVG và báo thao tác của người dùng
   themes.css       Bộ màu của từng theme
   controllers/     Nhận thao tác, gọi Model, đưa dữ liệu cho View
@@ -124,7 +149,10 @@ server/            Máy chủ: đăng nhập, phân quyền, cơ sở dữ liệ
   userData       Kết quả và công thức của từng người
   classroom      Lớp, học sinh, bài tập
   admin          Việc của quản trị
-  schema.sql     Tạo bảng
+  reviews        Bài nộp bằng video, hàng chờ AI, giới hạn số lần
+  reviewer       Lời dặn AI, dạng câu trả lời, lọc câu trả lời; gemini và fakeReviewer là hai AI
+  aiKey, keyCommand  Khoá Gemini
+  schema.sql     Tạo bảng; reviews.sql thêm phần video
 tests/
 ```
 

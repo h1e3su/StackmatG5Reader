@@ -9,6 +9,7 @@ import type { AccountController } from "./AccountController";
 import type { AdminController } from "./AdminController";
 import type { CfopController } from "./CfopController";
 import type { ClassController } from "./ClassController";
+import type { ReviewController } from "./ReviewController";
 import type { TimerController } from "./TimerController";
 import type { WebcamController } from "./WebcamController";
 
@@ -24,6 +25,7 @@ export class AppController {
     private readonly webcam: WebcamController,
     private readonly account: AccountController,
     private readonly classroom: ClassController,
+    private readonly review: ReviewController,
     private readonly admin: AdminController,
     private readonly view: AppView,
     private readonly toast: ToastView,
@@ -40,7 +42,14 @@ export class AppController {
     const [page, set, id, more] = location.hash.slice(1).split("/").map(decode);
     if (page !== "webcam") this.webcam.leave();
     if (page !== "admin") this.admin.leave();
-    if (page === "teacher") {
+    const video = page === "video" || (page === "teacher" && id === "video");
+    if (!video) this.review.leave();
+    if (video) {
+      this.timer.leave();
+      this.view.showPage("video");
+      if (page === "video") this.review.show(null, set);
+      else this.review.show(set || null, more);
+    } else if (page === "teacher") {
       this.timer.leave();
       this.view.showPage("class");
       this.classroom.show(set || null, id, more);
