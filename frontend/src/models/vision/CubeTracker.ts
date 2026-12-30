@@ -66,6 +66,13 @@ const CONFIRM_MS = 60, SETTLED_MS = 50, ANCHOR_MS = 130;
 const CONVINCING = 0.41, PROBATION_MS = 600;
 /** Không khớp suốt bao lâu thì coi là mất dấu. */
 const LOST_MS = 350;
+/**
+ * Khung trôi khỏi khối, nằm trên thứ khác: sau chừng này mili giây thì thôi vẽ khung, chừng này thì tìm lại từ mốc.
+ * Lúc trôi thì thỉnh thoảng vài nhãn vẫn tình cờ khớp, nên thấy lại một thoáng chỉ trừ bớt thời gian đã trôi.
+ */
+const ADRIFT_MS = 100, ASTRAY_MS = 250, RECOVERING = 2;
+/** Mức sai lúc bám đúng gần như không bao giờ quá mức này, nên không được quen dần với mức kém hơn. */
+const TYPICAL_MAX = 0.44;
 /** Phần bám vẫn đang tìm rộng quanh chỗ cũ, nên cho nó chừng này thời gian trước khi quay về mốc. */
 const GIVE_UP_MS = 600;
 /** Tìm lại khối ở xa mốc hơn chừng này (radian) mà khớp kém thì không đoán bước. */
@@ -170,12 +177,13 @@ export class CubeTracker {
   private usual = -1;
   /** Mức nền tốt nhất từng có. */
   private clearest = USUAL_MAX;
-  /** Từ lúc nào không còn nhãn màu tươi nào làm chứng. */
-  private vagueSince = -1;
+  /** Khung đã trôi khỏi khối bao nhiêu mili giây. */
+  private adrift = 0;
   /** Cỡ một ô ở những khung hình bám chắc gần đây. */
   private size = 0;
   /** Ô nhỏ hơn chừng này điểm ảnh thì có khi là khối khác. */
   private usualSmallest = 0;
+  /** Lần cuối còn bám đúng. Lúc nhận ra đã mất dấu thì khung thường đã sai một lúc rồi, và khối đã đi từ lúc đó. */
   private lostSince = 0;
   /** Từ lúc nào ảnh nói ngược lại với khối đang nhớ. */
   private wrongSince = -1;
@@ -217,8 +225,7 @@ export class CubeTracker {
       return { found: moves !== null, pose: this.pose, moves: moves ?? [], undo: this.givenBack() };
     }
     const news = this.follow(time);
-    if (this.vague()) { if (this.vagueSince < 0) this.vagueSince = time; else if (time - this.vagueSince > LOST_MS) this.lose(); }
-    else this.vagueSince = -1;
+    if (this.adrift > ASTRAY_MS) this.lose();
     if (!this.lost) {
       if (!this.fit.mistaken(this.pose, this.colors)) this.wrongSince = -1;
       else if (this.wrongSince < 0) this.wrongSince = time;
@@ -229,7 +236,7 @@ export class CubeTracker {
       if (rested) return this.jump(rested, news);
     }
     // Vừa mất dấu thì các bước phải rút lại (`takenBack`) được báo ở khung sau, tính cả bước vừa báo ở khung này.
-    return { found: !this.lost && !(this.badSince >= 0 && time - this.badSince > LOST_MS), pose: this.pose, ...news };
+    return { found: !this.lost && this.adrift <= ADRIFT_MS && !(this.badSince >= 0 && time - this.badSince > LOST_MS), pose: this.pose, ...news };
   }
   private lookAtRest(time: number, lasting = 0): Glimpse | null {
     const { random } = this;
@@ -287,10 +294,10 @@ export class CubeTracker {
     this.agreedSince = this.lastTime = -1;
     this.typical = -1;
     this.badSince = -1;
-    this.vagueSince = -1;
+    this.adrift = 0;
   }
   private follow(time: number): News {
-    const { beam, fit } = this, best = beam.step(this.lastTime < 0 ? 33 : time - this.lastTime);
+    const { beam, fit } = this, gone = this.lastTime < 0 ? 33 : time - this.lastTime, best = beam.step(gone);
     this.lastTime = time;
     this.pose = best.pose;
     this.size += (fit.detail(best.pose, beam.colorsOf(best)) >= DETAILED ? SURE_RATE : SIZE_RATE) * (best.pose.cell - this.size);
@@ -300,9 +307,12 @@ export class CubeTracker {
     else if (this.unproven === 0) this.unproven = time;
     else if (this.unproven > 0 && time - this.unproven > PROBATION_MS) { this.lose(); return { moves: [], undo: 0 }; }
     const fits = best.now < Math.max(this.typical + WORSE_NOW, CONVINCING);
-    if (fits) this.typical += (best.now < this.typical ? 0.15 : 0.03) * (best.now - this.typical);
+    if (fits) this.typical = Math.min(TYPICAL_MAX, this.typical + (best.now < this.typical ? 0.15 : 0.03) * (best.now - this.typical));
     if (best.cube !== this.leading) { this.leading = best.cube; this.agreedSince = time; }
-    const agreed = time - this.agreedSince, news = this.report(best.path, time);
+    const adrift = this.vague(best.pose, beam.colorsOf(best));
+    this.adrift = adrift ? this.adrift + gone : Math.max(0, this.adrift - RECOVERING * gone);
+    // Khung không nằm trên khối thì những bước "thấy" ở đó đều là bịa: đợi khung về lại khối rồi hãy báo.
+    const agreed = time - this.agreedSince, news = adrift ? { moves: [], undo: 0 } : this.report(best.path, time);
     this.advance(best.path, time);
     if (fits) {
       this.badSince = -1;
@@ -370,8 +380,8 @@ export class CubeTracker {
   }
   /** Càng mất dấu lâu thì khối càng có thể đã được đưa lại gần hay ra xa. */
   private expectSize(time: number): void {
-    if (!this.lost) this.lostSince = time;
-    const { fit, catchUp } = this, gone = (time - this.lostSince) / 1000, leeway = LEEWAY + Math.min(1, LEEWAY_PER_SECOND * gone);
+    if (!this.lost && this.badSince < 0 && !this.adrift) this.lostSince = time;
+    const { fit, catchUp } = this, gone = this.lost ? (time - this.lostSince) / 1000 : 0, leeway = LEEWAY + Math.min(1, LEEWAY_PER_SECOND * gone);
     const backing = Math.min(1, Math.max(0, BACKING_RATE * (gone - BACKED_OFF)));
     this.usualSmallest = smallestCell(this.size, this.height);
     for (const f of [fit, catchUp.fit]) { f.size = this.size; f.leeway = leeway; f.backing = backing; }
@@ -390,12 +400,11 @@ export class CubeTracker {
     return fit.refine(pose, colors, null, 0.25, 1).misfit > LOOSE && !detailed && !(wide && !clash && fit.evidence(pose, colors).kinds >= PROOF_KINDS);
   }
   /** Đang "bám" vào thứ gì đó trắng trơn như mặt bàn, trong khi khối nằm ở chỗ khác. */
-  private vague(): boolean {
-    const { fit, pose } = this;
-    const { amount, kinds } = fit.evidence(pose, this.colors);
+  private vague(pose: Pose, colors: readonly number[]): boolean {
+    const { fit } = this, { amount, kinds } = fit.evidence(pose, colors);
     if (amount >= EVIDENCE && kinds >= 2) return false;
     const spot = fit.spots().at(0);
-    return spot !== undefined && spot.density > SOLID && Math.hypot(spot.x - pose.x, spot.y - pose.y) > 1.8 * pose.cell;
+    return spot !== undefined && spot.density > SOLID && Math.hypot(spot.x - pose.x, spot.y - pose.y) > 1.8 * Math.min(pose.cell, spot.cell);
   }
 
   /** Vừa quét xong nên chắc chắn đúng trạng thái: khung đầu cho biết "khớp" ở phòng này là bao nhiêu. */

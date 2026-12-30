@@ -11,6 +11,7 @@ import type { ResultsView } from "../views/ResultsView";
 import { STACKMAT_ERRORS, type StackmatView } from "../views/StackmatView";
 import type { TimerView } from "../views/TimerView";
 import type { ToastView } from "../views/ToastView";
+import type { VoiceView } from "../views/VoiceView";
 
 /** Pha của timer Stackmat vẽ giống pha nào của đồng hồ trên web. */
 const DRAWN_AS: Readonly<Record<StackmatPhase, TimerPhase>> = {
@@ -35,15 +36,19 @@ export class TimerController {
     private readonly stackmatView: StackmatView,
     private readonly results: ResultsView,
     private readonly toast: ToastView,
+    private readonly voice: VoiceView,
   ) {
     timer.on("phase", (p) => this.onPhase(p));
     timer.on("finish", (r) => this.onFinish(r));
+    timer.on("call", (seconds) => { if (settings.value.speakInspection) voice.saySeconds(seconds); });
+    timer.on("abandon", () => toast.show("Quá 30 giây chưa giải nên đã bỏ lượt quan sát này."));
     sessions.on("change", () => this.renderResults());
     settings.on("change", () => this.renderClock());
     scrambles.on("change", (s) => view.showScramble(s));
     scrambles.on("error", () => view.showScrambleError());
     stackmat.on("change", () => this.renderStackmat());
     stackmat.on("run", () => this.onStackmatRun());
+    stackmat.on("reset", () => { if (this.active) timer.inspect(performance.now()); });
     stackmat.on("solve", (s) => this.onStackmatSolve(s));
     stackmat.on("missed", (m) => this.addMissed(m.solves, m.reconnected));
     stackmat.on("error", (kind) => toast.show(STACKMAT_ERRORS[kind]));
@@ -84,10 +89,11 @@ export class TimerController {
     this.renderClock();
   }
   private onStackmatRun(): void {
-    const { timer } = this;
+    const { timer, stackmat } = this;
     if (timer.phase === "run") return;
     this.usedScramble = this.scrambles.current;
-    this.stackmatPenalty = timer.inspecting ? inspectionPenalty(timer.inspected(performance.now())) : 0;
+    const now = performance.now(), startedAt = now - stackmat.elapsed(now);
+    this.stackmatPenalty = timer.inspecting ? inspectionPenalty(timer.inspected(startedAt)) : 0;
     timer.cancel();
     this.animate();
   }
@@ -117,6 +123,7 @@ export class TimerController {
     if (phase === "run") this.usedScramble = this.scrambles.current;
     this.renderClock();
     if (phase === "run" || phase === "inspect") this.animate();
+    if (phase === "inspect" && this.settings.value.speakInspection) this.voice.prepare();
   }
   private onFinish({ ms, penalty }: TimerResult): void {
     const solve = this.sessions.addSolve(ms, penalty, this.usedScramble ?? "");
@@ -170,7 +177,10 @@ export class TimerController {
     }
     if (phase === "ready") return { text: "Thả ra để bắt đầu" };
     if (phase === "hold") return { text: "Giữ thêm chút nữa…" };
-    if (external?.phase === "stopped") return { text: external.simulated ? "Lượt thử, không ghi vào kết quả" : "Bấm reset trên timer để giải lượt mới" };
+    if (external?.phase === "stopped") {
+      if (external.simulated) return { text: "Lượt thử, không ghi vào kết quả" };
+      return { text: `Bấm reset trên timer để ${this.settings.value.inspection ? "bắt đầu 15 giây quan sát" : "giải lượt mới"}` };
+    }
     if (external && !this.settings.value.inspection) return { text: "Đặt hai tay lên timer, thả ra để bắt đầu" };
     if (this.settings.value.inspection)
       return { text: `${touch ? "Chạm vào đồng hồ" : "Bấm phím cách"} để quan sát 15 giây` };

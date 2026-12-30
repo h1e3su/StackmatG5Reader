@@ -5,8 +5,9 @@ import { BackupError, DataStore, type KeyValueStore } from "../src/models/DataSt
 import { SessionModel } from "../src/models/SessionModel";
 import { SettingsModel } from "../src/models/SettingsModel";
 import { formatSolve, formatTime, summarize } from "../src/models/stats";
-import { TimerModel, type TimerResult } from "../src/models/TimerModel";
+import { ABANDON_MS, TimerModel, type TimerResult } from "../src/models/TimerModel";
 import type { Penalty, Solve } from "../src/models/types";
+import { voiceOrder } from "../src/models/voices";
 
 const memory = (init: Record<string, string> = {}): KeyValueStore & { all: Record<string, string> } => {
   const all = { ...init };
@@ -81,6 +82,61 @@ describe("TimerModel", () => {
     expect(run.phase).toBe("run");
     expect(results).toEqual([]);
   });
+  const listen = (timer: TimerModel): (number | string)[] => {
+    const heard: (number | string)[] = [];
+    timer.on("call", (s) => heard.push(s));
+    timer.on("abandon", () => heard.push("bỏ"));
+    return heard;
+  };
+  test("quan sát thì nhắc lúc 8 giây và 12 giây, kể cả khi đang giữ phím", () => {
+    const { timer } = setup(0, true), heard = listen(timer);
+    timer.inspect(performance.now());
+    vi.advanceTimersByTime(7999);
+    expect(heard).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(heard).toEqual([8]);
+    timer.press(performance.now());
+    vi.advanceTimersByTime(4000);
+    expect(heard).toEqual([8, 12]);
+  });
+  test("bắt đầu giải hay huỷ rồi thì không nhắc nữa", () => {
+    const { timer } = setup(0, true), heard = listen(timer);
+    timer.inspect(performance.now());
+    timer.press(performance.now()); timer.release(performance.now());
+    vi.advanceTimersByTime(60000);
+    expect([timer.phase, heard]).toEqual(["run", []]);
+    timer.press(performance.now()); timer.release(performance.now());
+    timer.inspect(performance.now());
+    timer.cancel();
+    vi.advanceTimersByTime(60000);
+    expect(heard).toEqual([]);
+  });
+  test("bỏ lượt quan sát bị quên, nhưng không bỏ khi đang đặt tay", () => {
+    const { timer } = setup(0, true), heard = listen(timer);
+    timer.inspect(performance.now());
+    vi.advanceTimersByTime(ABANDON_MS);
+    expect([timer.phase, timer.inspecting, heard]).toEqual(["idle", false, [8, 12, "bỏ"]]);
+    timer.inspect(performance.now());
+    vi.advanceTimersByTime(ABANDON_MS - 100);
+    timer.press(performance.now());
+    vi.advanceTimersByTime(1000);
+    expect([timer.phase, timer.inspecting]).toEqual(["ready", true]);
+  });
+  test("inspect chỉ có tác dụng khi đang chờ và đã bật quan sát", () => {
+    const off = setup(0, false).timer;
+    off.inspect(0);
+    expect(off.phase).toBe("idle");
+    const { timer } = setup(0, true);
+    timer.inspect(0); timer.inspect(5000);
+    expect(timer.inspected(6000)).toBe(6000);
+  });
+});
+
+test("chọn giọng đọc: tiếng Việt trước, giọng trên máy trước, bỏ tiếng khác", () => {
+  const voice = (lang: string, localService: boolean) => ({ lang, localService });
+  const all = [voice("en-US", false), voice("fr-FR", true), voice("en-GB", true), voice("vi-VN", false), voice("vi-VN", true)];
+  expect(voiceOrder(all).map((v) => `${v.lang} ${v.localService}`)).toEqual(["vi-VN true", "vi-VN false", "en-GB true", "en-US false"]);
+  expect(voiceOrder([voice("ja-JP", true)])).toEqual([]);
 });
 
 describe("SessionModel", () => {
@@ -194,7 +250,7 @@ describe("DataStore", () => {
   test("bỏ dữ liệu sai kiểu, giữ lại bản gốc nếu hỏng", () => {
     const kv = memory({ "cubetimer.cfop": "{hỏng", "cubetimer.settings": '{"hold":12,"inspection":"yes","theme":"dark"}' });
     const store = new DataStore(kv);
-    expect(store.data.settings).toEqual({ hold: 300, inspection: false, hideRunning: false, cameraSide: "front" });
+    expect(store.data.settings).toEqual({ hold: 300, inspection: false, speakInspection: true, hideRunning: false, cameraSide: "front" });
     expect(kv.all["cubetimer.cfop.hong"]).toBe("{hỏng");
   });
   test("tab khác vừa ghi thì đọc lại; ghi lỗi thì báo", () => {

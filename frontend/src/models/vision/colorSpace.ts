@@ -79,6 +79,13 @@ export function paletteTable(): { nearest: Uint8Array; strange: Uint8Array } {
  */
 const GLARE: readonly (readonly [number, number])[] = [[0.15, 1]];
 /**
+ * Loá thì chỉ sáng thêm: điểm ảnh tối hơn cả phần đèn phủ lên thì không phải nhãn bị loá. Thiếu điều này thì tấm lót xanh
+ * đen, vải tối màu đều thành "nhãn xanh dương bị loá", và khung cứ nằm yên trên mặt bàn mà tưởng đang bám đúng.
+ */
+const DULL = 30;
+/** Còn nhãn thật nằm trong bóng tay thì vẫn đúng sắc màu ấy, chỉ tối đi. Mỗi cặp là độ sáng so với lúc chụp và độ tin. */
+const SHADES: readonly (readonly [number, number])[] = [[0.3, 0.9], [0.1, 0.8]];
+/**
  * Mặt vàng ngửa lên đèn thì cháy gần như trắng: (194, 219, 35) lúc quét, (255, 252, 225) lúc xoay. Chỉ tính vậy ở điểm
  * ảnh đã cháy cả đỏ lẫn xanh lá mà xanh dương thì chưa: nhãn trắng bình thường không cháy, trắng bị cháy thì cháy cả ba.
  */
@@ -108,13 +115,17 @@ function relit(c: Rgb, typical: Rgb, gain: number): Rgb {
  */
 export function costTable(samples: readonly (readonly Rgb[])[], lenient = false): Float32Array {
   const lamp = [0, 1, 2].map((k) => samples[0].reduce((s, c) => s + LINEAR[c[k]], 0)), strongest = Math.max(...lamp);
-  const look = (color: Rgb, belief: number) => ({ f: featureOf(color), extra: -2 * SPREAD * SPREAD * Math.log(belief) });
-  const glaring = (rgb: Rgb, levels: typeof GLARE) => levels.map(([amount, belief]) => look(shine(rgb, lamp.map((v) => v / strongest), amount), belief));
+  const look = (color: Rgb, belief: number, floor = 0) => ({ f: featureOf(color), extra: -2 * SPREAD * SPREAD * Math.log(belief), floor });
+  const glaring = (rgb: Rgb, levels: typeof GLARE) => levels.map(([amount, belief]) => {
+    const lit = lamp.map((v) => v / strongest);
+    return look(shine(rgb, lit, amount), belief, featureOf(lit.map((v) => encode(v * amount)) as unknown as Rgb)[2]);
+  });
   const known = samples.map((list, c) => list.flatMap((rgb) => [
     look(rgb, 1),
     ...UNBURNT[c].flatMap((typical) => GAINS.map(([gain, belief]) => ({ to: relit(rgb, typical, gain), belief })))
       .filter(({ to }) => c && (burnt(rgb) || burnt(to))).map(({ to, belief }) => look(to, belief)),
     ...glaring(rgb, c && lenient ? GLARE : []),
+    ...(c && lenient ? SHADES : []).map(([gain, belief]) => look(rgb.map((v) => encode(gain * LINEAR[v])) as unknown as Rgb, belief)),
   ]));
   const washed = [...known[YELLOW], ...samples[YELLOW].flatMap((rgb) => glaring(rgb, WASHED))];
   const table = new Float32Array(SIZE * 6), mid = 1 << (SHIFT - 1), mask = (1 << BITS) - 1;
@@ -131,7 +142,7 @@ export function costTable(samples: readonly (readonly Rgb[])[], lenient = false)
     let sum = covered;
     for (let c = 0; c < 6; c++) {
       let near = Infinity;
-      for (const k of c === YELLOW && yellowish ? washed : known[c]) near = Math.min(near, (f[0] - k.f[0]) ** 2 + (f[1] - k.f[1]) ** 2 + (f[2] - k.f[2]) ** 2 + k.extra);
+      for (const k of c === YELLOW && yellowish ? washed : known[c]) near = Math.min(near, (f[0] - k.f[0]) ** 2 + (f[1] - k.f[1]) ** 2 + (f[2] - k.f[2]) ** 2 + k.extra + DULL * Math.max(0, k.floor - f[2]) ** 2);
       sum += p[c] = Math.exp(-near / (2 * SPREAD * SPREAD));
     }
     const harsh = 1 - (COVERED_DISCOUNT * covered) / sum;

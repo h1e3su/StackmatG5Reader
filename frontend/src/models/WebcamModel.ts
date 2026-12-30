@@ -13,6 +13,7 @@ import { labelColors, resolveColors } from "./vision/labelColors";
 import { facesSeen, FOCAL, multiply, rotation, SHOW_FACE, type Mat3, type Pose } from "./vision/pose";
 import { LAYERS, type Twist } from "./vision/poseFit";
 import { Rescan } from "./vision/Rescan";
+import { SteadyPose } from "./vision/steadyPose";
 
 /** scan: quét từng mặt; fix: đã đủ sáu mặt nhưng màu không hợp lệ; track: bám theo khối. */
 export type WebcamPhase = "scan" | "fix" | "track";
@@ -92,6 +93,8 @@ export class WebcamModel extends Observable<WebcamEvents> {
   /** Khung hình tới quá thưa. */
   slow = false;
   pose: Pose | null = null;
+  /** Như `pose` nhưng đã bớt rung, để vẽ khung lên hình; null là không thấy khối. */
+  drawn: Pose | null = null;
   /** Lớp vừa xoay, để khối 3D quay nốt cho mượt thay vì nhảy một cái. */
   twist: Twist | null = null;
   moves: readonly Move[] = [];
@@ -99,6 +102,7 @@ export class WebcamModel extends Observable<WebcamEvents> {
   tooFlat = false;
 
   private readonly hold = new FaceHold();
+  private readonly steadyPose = new SteadyPose();
   private frame: Frame | null = null;
   private tracker: CubeTracker | null = null;
   private samples: readonly (readonly Rgb[])[] = [];
@@ -250,7 +254,7 @@ export class WebcamModel extends Observable<WebcamEvents> {
   private toScan(): void {
     this.phase = "scan";
     this.tracker = null;
-    this.pose = this.twist = this.turning = this.grip = this.lastGrip = this.reading = this.frame = this.rescan = null;
+    this.pose = this.drawn = this.twist = this.turning = this.grip = this.lastGrip = this.reading = this.frame = this.rescan = null;
     this.hold.clear();
     this.moves = [];
     this.history = [];
@@ -332,6 +336,7 @@ export class WebcamModel extends Observable<WebcamEvents> {
     const step = this.tracker!.update(frame, time), before = this.holding;
     if (rescan && step.found) rescan.outdated = false; // vừa tính ra những bước đã lỡ
     this.pose = step.pose;
+    this.drawn = this.steadyPose.follow(step.found ? step.pose : null, time);
     this.turnSmoothly(step.moves, time);
     if (step.found) this.grip = nearestGrip(fromUserSide(step.pose.r, this.side === "front"), this.grip);
     const known = Math.min(step.undo, this.history.length);
