@@ -1,11 +1,10 @@
 import { parseAlg } from "../models/cube/algorithm";
 import { applyMoves, solvedState } from "../models/cube/cube";
 import type { TimerPhase } from "../models/TimerModel";
-import { DEFAULT_LOOK } from "../models/look";
-import type { Look, Penalty, Solve } from "../models/types";
+import type { DigitFont, Penalty, Solve } from "../models/types";
 import { netSvg } from "./cubeSvg";
 import { buttonOf, byId, esc } from "./html";
-import { paintStage, timeHtml } from "./timerLook";
+import { timeHtml } from "./LookView";
 
 export interface TimerViewHandlers {
   onNewScramble(): void;
@@ -25,7 +24,7 @@ export class TimerView {
   private readonly after = byId("after");
   private readonly scramble = byId("scramble");
   private readonly net = byId("net");
-  private look: Look = DEFAULT_LOOK;
+  private digitFont: DigitFont = "lcd";
   private time = "";
 
   bind(h: TimerViewHandlers): void {
@@ -52,15 +51,12 @@ export class TimerView {
 
   showTime(text: string): void {
     this.time = text;
-    this.lcd.innerHTML = timeHtml(text, this.look.digitFont);
+    this.lcd.innerHTML = timeHtml(text, this.digitFont);
   }
-  applyLook(look: Look): void {
-    this.look = look;
-    paintStage(byId("stage"), look);
+  setDigitFont(font: DigitFont): void {
+    if (font === this.digitFont) return;
+    this.digitFont = font;
     this.showTime(this.time);
-  }
-  onOpenLook(open: () => void): void {
-    byId("open-look").addEventListener("click", open);
   }
   /** focused: ẩn mọi thứ trừ đồng hồ. */
   showPhase(phase: TimerPhase, focused: boolean): void {

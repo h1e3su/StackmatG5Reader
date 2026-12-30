@@ -1,95 +1,109 @@
-import { cleanFontName, cleanLook, DEFAULT_LOOK, DIGIT_FONTS, MAX_DIM, TEXT_FONTS } from "../models/look";
-import type { Backdrop, DigitFont, Look, TextFont } from "../models/types";
+import { cleanFontName, cleanLook, DEFAULT_LOOK, DIGIT_FONTS, GRADIENTS, MAX_BLUR, MAX_DIM, TEXT_FONTS, THEMES, WEB_FONTS, withTheme } from "../models/look";
+import type { Backdrop, DigitFont, Look, TextFont, ThemeId } from "../models/types";
 import { readBackground } from "./backgroundImage";
 import { openDialog } from "./dialogs";
-import { find } from "./html";
-import { hasFont, paintStage, timeHtml } from "./timerLook";
+import { byId, find } from "./html";
+import { hasFont } from "./LookView";
 
-const BACKDROPS: readonly [Backdrop, string][] = [["theme", "Mặc định"], ["color", "Một màu"], ["image", "Ảnh"]];
+const BACKDROPS: readonly [Backdrop, string][] = [["theme", "Theo theme"], ["color", "Màu"], ["gradient", "Chuyển màu"], ["image", "Ảnh"]];
 const FONT_LABELS: Readonly<Record<DigitFont | TextFont, string>> = {
-  lcd: "LCD như Stackmat", sans: "Không chân", mono: "Đều nét, rộng bằng nhau", serif: "Có chân", din: "Kiểu biển báo (DIN)", custom: "Font khác trên máy…",
+  lcd: "LCD như Stackmat", sans: "Không chân", mono: "Đều nét", serif: "Có chân", din: "Biển báo (DIN)", custom: "Font khác trên máy…",
 };
-type ColorKey = "digits" | "screen" | "body" | "text";
-/** Tên, và biến CSS cho biết màu đang dùng khi để tự động. */
+type ColorKey = "accent" | "text" | "digits" | "screen" | "body";
+/** Tên, và biến CSS cho biết màu đang dùng khi để theo theme. */
 const COLORS: Readonly<Record<ColorKey, readonly [string, string]>> = {
-  digits: ["Màu số", "--lcd-ink"], screen: ["Nền màn hình số", "--lcd"], body: ["Thân timer", "--body"], text: ["Màu chữ", "--text"],
+  accent: ["Màu nhấn", "--press"], text: ["Chữ trên nền", "--text"],
+  digits: ["Số", "--lcd-ink"], screen: ["Màn hình số", "--lcd"], body: ["Thân timer", "--body"],
 };
 
+const picture = (theme: string): string =>
+  `<span class="theme-pic" data-theme="${theme}"><span class="theme-lcd">9.87</span><i></i></span>`;
+const themeCard = ([id, name]: readonly [ThemeId, string]): string =>
+  `<label class="theme"><input type="radio" name="theme" value="${id}">
+     <span class="theme-pics" aria-hidden="true">${id === "auto" ? picture("light") + picture("dark") : picture(id)}</span><span>${name}</span></label>`;
 const colorRow = (key: ColorKey): string =>
-  `<div class="look-color"><input type="color" name="${key}" id="look-${key}"><label for="look-${key}">${COLORS[key][0]}</label><button type="button" class="link" data-auto="${key}"></button></div>`;
+  `<div class="look-color"><input type="color" name="${key}" id="look-${key}"><label for="look-${key}">${COLORS[key][0]}</label><button type="button" class="link" data-auto="${key}">Theo theme</button></div>`;
 const fontField = (name: string, label: string, fonts: readonly (DigitFont | TextFont)[]): string =>
   `<label class="field"><span>${label}</span><select name="${name}">${fonts.map((f) => `<option value="${f}">${FONT_LABELS[f]}</option>`).join("")}</select></label>`;
+const slider = (name: string, label: string, max: number, step: number): string =>
+  `<label class="field"><span>${label}</span><input type="range" name="${name}" min="0" max="${max}" step="${step}"></label>`;
 
-/** Chỉnh giao diện đồng hồ với khung xem thử. null: người dùng huỷ. */
-export async function askLook(current: Look): Promise<Look | null> {
+/**
+ * Bảng chọn giao diện nằm cạnh trang; mỗi thay đổi hiện ngay lên trang qua preview.
+ * Trả về giao diện cuối cùng; bấm "Bỏ thay đổi" thì trả về cái đang có.
+ */
+export async function askLook(current: Look, preview: (look: Look) => void): Promise<Look> {
   let draft: Look = { ...current };
+  const onTimer = !byId("page-timer").hidden;
   const { action } = await openDialog(
-    `<h2>Giao diện timer</h2>
-     <div class="look-preview" aria-hidden="true">
-       <p class="look-scramble">R U R' U' F2 D</p>
-       <div class="mat"><span class="pad"></span><div class="lcd"></div><span class="pad"></span></div>
-       <p class="hint">Chữ gợi ý</p>
-     </div>
-     <h3>Nền</h3>
-     <div class="seg radios" role="radiogroup" aria-label="Nền">${BACKDROPS.map(([v, t]) => `<label><input type="radio" name="backdrop" value="${v}"><span>${t}</span></label>`).join("")}</div>
-     <div class="look-color" data-for="color"><input type="color" name="color" id="look-color"><label for="look-color">Màu nền</label></div>
-     <div class="look-photo" data-for="image">
-       <div class="row"><button type="button" id="look-pick"></button><span class="soft" id="look-note" role="status"></span><input type="file" id="look-file" accept="image/*" hidden></div>
-       <label class="field"><span>Làm tối ảnh</span><input type="range" name="dim" min="0" max="${MAX_DIM}" step="5"></label>
-     </div>
-     <h3>Đồng hồ</h3>
-     ${fontField("digitFont", "Font số", DIGIT_FONTS)}
-     <label class="field" data-for="custom"><span>Tên font đã cài trên máy</span><input name="fontName" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Ví dụ: Impact"><span id="look-font-note" role="status"></span></label>
-     <div class="look-colors">${colorRow("digits")}${colorRow("screen")}${colorRow("body")}</div>
-     <h3>Scramble và chữ gợi ý</h3>
-     ${fontField("textFont", "Font scramble", TEXT_FONTS)}
-     ${colorRow("text")}
-     <div class="row end"><button type="button" id="look-reset">Về mặc định</button><span class="grow"></span><button value="">Huỷ</button><button class="primary" value="ok">Lưu</button></div>`,
+    `<div class="drawer-head"><h2>Giao diện</h2><button value="undo" id="look-undo" disabled>Bỏ thay đổi</button><button class="primary" value="ok">Xong</button></div>
+     <section><h3>Theme</h3>
+       <div class="themes" role="radiogroup" aria-label="Theme">${THEMES.map(themeCard).join("")}</div></section>
+     <section><h3>Nền</h3>
+       <div class="seg radios" role="radiogroup" aria-label="Nền">${BACKDROPS.map(([v, t]) => `<label><input type="radio" name="backdrop" value="${v}"><span>${t}</span></label>`).join("")}</div>
+       <div class="swatches" data-for="gradient" role="group" aria-label="Chuyển màu có sẵn">${GRADIENTS.map(([a, b], i) =>
+         `<button type="button" data-gradient="${i}" style="background:linear-gradient(160deg,${a},${b})" aria-label="Kiểu ${i + 1}"></button>`).join("")}</div>
+       <div class="look-pair"><div class="look-color" data-for="color gradient"><input type="color" name="color" id="look-color"><label for="look-color" id="look-color-name"></label></div>
+         <div class="look-color" data-for="gradient"><input type="color" name="color2" id="look-color2"><label for="look-color2">Màu dưới</label></div></div>
+       <div class="look-photo" data-for="image">
+         <div class="row"><button type="button" id="look-pick"></button><span class="soft" id="look-note" role="status"></span><input type="file" id="look-file" accept="image/*" hidden></div>
+         ${slider("dim", "Làm tối", MAX_DIM, 5)}${slider("blur", "Làm mờ", MAX_BLUR, 1)}
+       </div></section>
+     <section><h3>Chữ và màu</h3>
+       ${fontField("webFont", "Font chữ của web", WEB_FONTS)}
+       ${colorRow("accent")}${colorRow("text")}</section>
+     <section><h3>Đồng hồ</h3>${onTimer ? `
+       ${fontField("digitFont", "Font số", DIGIT_FONTS)}
+       <label class="field" data-for="custom"><span>Tên font đã cài trên máy</span><input name="fontName" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Ví dụ: Impact"><span id="look-font-note" role="status"></span></label>
+       ${fontField("textFont", "Font scramble", TEXT_FONTS)}
+       ${colorRow("digits")}${colorRow("screen")}${colorRow("body")}` : `<p class="soft">Mở bảng này ở trang Bấm giờ để chỉnh font và màu của đồng hồ.</p>`}</section>
+     <button type="button" class="link" id="look-reset">Đưa tất cả về mặc định</button>`,
     (dialog) => {
-      const control = <T extends HTMLElement = HTMLInputElement>(name: string): T => find<T>(`[name="${name}"]`, dialog);
-      const preview = find(".look-preview", dialog), lcd = find(".lcd", preview);
+      const control = <T extends HTMLElement = HTMLInputElement>(name: string): T | null => dialog.querySelector<T>(`[name="${name}"]`);
       const picker = find<HTMLInputElement>("#look-file", dialog), note = find("#look-note", dialog);
 
-      const refresh = (): void => {
-        paintStage(preview, draft);
-        lcd.innerHTML = timeHtml("12.345", draft.digitFont);
-        const style = getComputedStyle(preview);
-        for (const key of Object.keys(COLORS) as ColorKey[]) {
-          control(key).value = draft[key] || style.getPropertyValue(COLORS[key][1]).trim().toLowerCase();
-          const auto = find<HTMLButtonElement>(`[data-auto="${key}"]`, dialog);
-          auto.disabled = !draft[key];
-          auto.textContent = draft[key] ? "Về tự động" : "Tự động";
+      /** Vẽ lại trang và mọi ô trong bảng theo bản nháp. */
+      const show = (next: Look): void => {
+        draft = next;
+        preview(draft);
+        for (const name of ["theme", "backdrop"] as const) find<HTMLInputElement>(`[name="${name}"][value="${draft[name]}"]`, dialog).checked = true;
+        for (const name of ["color", "color2", "dim", "blur", "webFont", "digitFont", "textFont"] as const) {
+          const box = control<HTMLInputElement | HTMLSelectElement>(name);
+          if (box) box.value = String(draft[name]).toLowerCase();
         }
-        const shown: Readonly<Record<string, boolean>> = {
-          color: draft.backdrop === "color", image: draft.backdrop === "image", custom: draft.digitFont === "custom",
-        };
-        dialog.querySelectorAll<HTMLElement>("[data-for]").forEach((e) => { e.hidden = !shown[e.dataset.for ?? ""]; });
+        const style = getComputedStyle(document.documentElement);
+        for (const key of Object.keys(COLORS) as ColorKey[]) {
+          const box = control(key);
+          if (!box) continue;
+          box.value = draft[key] || style.getPropertyValue(COLORS[key][1]).trim().toLowerCase();
+          find(`[data-auto="${key}"]`, dialog).hidden = !draft[key];
+        }
+        const mode: string = draft.backdrop;
+        dialog.querySelectorAll<HTMLElement>("[data-for]").forEach((e) => {
+          const wanted = (e.dataset.for ?? "").split(" ");
+          e.hidden = !wanted.includes(mode) && !(wanted.includes("custom") && draft.digitFont === "custom");
+        });
+        find("#look-color-name", dialog).textContent = mode === "gradient" ? "Màu trên" : "Màu nền";
         find("#look-pick", dialog).textContent = draft.image ? "Đổi ảnh" : "Chọn ảnh";
-        find("#look-font-note", dialog).textContent = !draft.fontName || hasFont(draft.fontName) ? "" : "Máy này không có font tên như vậy, web sẽ dùng font mặc định.";
-      };
-      const fill = (): void => {
-        find<HTMLInputElement>(`[name="backdrop"][value="${draft.backdrop}"]`, dialog).checked = true;
-        for (const name of ["color", "fontName"] as const) control(name).value = draft[name];
-        for (const name of ["digitFont", "textFont"] as const) control<HTMLSelectElement>(name).value = draft[name];
-        control("dim").value = String(draft.dim);
-        refresh();
+        const fontNote = dialog.querySelector("#look-font-note");
+        if (fontNote) fontNote.textContent = !draft.fontName || hasFont(draft.fontName) ? "" : "Máy này không có font tên như vậy, web sẽ dùng font mặc định.";
+        find<HTMLButtonElement>("#look-undo", dialog).disabled = JSON.stringify(draft) === JSON.stringify(current);
       };
 
       dialog.addEventListener("input", (e) => {
-        const { name, value } = e.target as HTMLInputElement;
+        const { name, value, type } = e.target as HTMLInputElement;
+        if (name === "theme") { show(withTheme(draft, value as ThemeId)); return; }
         if (!(name in draft)) return;
-        draft = { ...draft, [name]: name === "dim" ? Number(value) : name === "fontName" ? cleanFontName(value) : value };
-        refresh();
+        show({ ...draft, [name]: type === "range" ? Number(value) : name === "fontName" ? cleanFontName(value) : value });
         if (name === "backdrop" && value === "image" && !draft.image) picker.click();
       });
       dialog.addEventListener("click", (e) => {
-        const auto = (e.target as HTMLElement).dataset.auto;
-        if (!auto) return;
-        draft = { ...draft, [auto]: "" };
-        refresh();
+        const { auto, gradient } = (e.target as HTMLElement).dataset;
+        if (auto) show({ ...draft, [auto]: "" });
+        if (gradient) show({ ...draft, color: GRADIENTS[Number(gradient)][0], color2: GRADIENTS[Number(gradient)][1] });
       });
       find("#look-pick", dialog).onclick = () => picker.click();
-      find("#look-reset", dialog).onclick = () => { draft = { ...DEFAULT_LOOK }; note.textContent = ""; fill(); };
+      find("#look-reset", dialog).onclick = () => { note.textContent = ""; show({ ...DEFAULT_LOOK }); };
       picker.onchange = async () => {
         const file = picker.files?.[0];
         picker.value = "";
@@ -97,11 +111,11 @@ export async function askLook(current: Look): Promise<Look | null> {
         note.textContent = "Đang đọc ảnh…";
         const read = await readBackground(file);
         note.textContent = read ? "" : "File này không phải ảnh đọc được.";
-        if (!read) return;
-        draft = { ...draft, ...read };
-        refresh();
+        if (read) show({ ...draft, ...read, backdrop: "image" });
       };
-      fill();
-    }, "wide look");
-  return action === "ok" ? cleanLook({ ...draft }) : null;
+      const fontName = control("fontName");
+      if (fontName) fontName.value = draft.fontName;
+      show(draft);
+    }, "drawer");
+  return action === "undo" ? current : cleanLook({ ...draft });
 }

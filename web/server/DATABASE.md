@@ -87,7 +87,7 @@ Dữ liệu dùng khi chưa đăng nhập vẫn nằm ở các khoá `cubetimer.
 
 Sau đó mọi thay đổi ghi vào trình duyệt trước rồi gửi lên theo từng dòng (`src/models/account/changes.ts`, `SyncModel.ts`). Mất mạng thì phần chưa gửi được giữ lại, kể cả khi đóng trang. Hai máy cùng sửa thì giữ dòng của cả hai; cùng sửa một dòng thì lần gửi sau thắng.
 
-Giao diện đồng hồ (ảnh nền, font, màu) không gửi lên, vì có thể là ảnh riêng.
+Giao diện (theme, ảnh nền, font, màu) không gửi lên, vì có thể là ảnh riêng.
 
 ## Sửa bảng sau này
 

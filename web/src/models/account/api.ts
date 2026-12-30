@@ -20,7 +20,7 @@ export interface ErrorBody {
 }
 
 // ---------- Đồng bộ ----------
-/** Phần dữ liệu đi theo tài khoản. Giao diện đồng hồ (look) ở lại trên máy vì có thể chứa ảnh riêng. */
+/** Phần dữ liệu đi theo tài khoản. Giao diện (look) ở lại trên máy vì có thể chứa ảnh riêng. */
 export type AccountData = Pick<AppData, "settings" | "sessions" | "cfop">;
 export interface Snapshot {
   settings: Settings | null;

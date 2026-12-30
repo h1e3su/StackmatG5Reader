@@ -287,7 +287,7 @@ describe("dữ liệu của tài khoản", () => {
     const b = await signedIn("minh", TEACHER);
     expect((await pull(b)).body).toEqual({ rev: 0, data: { settings: null, sessions: { list: [], current: "" }, cfop: { algs: {}, status: {}, custom: [] } } });
     const part: Partial<Changes> = {
-      settings: { hold: 550, inspection: true, hideRunning: false, theme: "dark", cameraSide: "front" }, current: "s2",
+      settings: { hold: 550, inspection: true, hideRunning: false, cameraSide: "front" }, current: "s2",
       sessions: [{ id: "s1", name: "3x3", position: 0 }, { id: "s2", name: "Một tay", position: 1 }],
       solves: [solve("sau", 20), solve("truoc", 10, { penalty: 2 })],
       algs: { "PLL-T": [{ id: "x", text: "R U", note: "nhớ" }, { id: "y", text: "U R", note: "" }] }, status: { "PLL-T": "learning" },

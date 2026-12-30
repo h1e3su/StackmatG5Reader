@@ -59,15 +59,18 @@ Web nhận giờ từ Stackmat G5 qua ESP32 chạy `esp32/StackmatBle`. Cách n�
 - Khi timer đang bật, phím cách không khởi động đồng hồ của web. Nếu bật quan sát 15 giây thì phím cách dùng để bắt đầu quan sát, và phạt được tính theo lúc timer bắt đầu chạy.
 - Mỗi lúc chỉ một máy nối được với ESP32. Không tìm thấy thì xem điện thoại hay chương trình khác có đang giữ kết nối không.
 
-## Đổi giao diện timer
+## Giao diện
 
-Ở trang Bấm giờ, bấm **Đổi giao diện**. Khung xem thử đổi theo ngay, bấm Lưu mới áp dụng.
+Bấm **Giao diện** ở thanh trên. Bảng chọn nằm cạnh trang và mỗi thay đổi hiện ngay; **Bỏ thay đổi** trả lại như lúc mở bảng.
 
-- Nền: mặc định, một màu, hoặc ảnh của bạn. Ảnh được thu nhỏ rồi lưu ngay trong trình duyệt, không gửi đi đâu.
-- Font số: LCD, bốn kiểu có sẵn, hoặc tên một font đã cài trên máy. Font scramble chọn riêng.
-- Màu số, nền màn hình số, thân timer và màu chữ. Để **Tự động** thì web chọn chữ đen hay trắng cho dễ đọc trên nền.
+- **Theme:** 13 bộ màu cho cả web, hoặc Theo máy để tự đổi sáng tối. Chọn theme khác thì các màu tự chọn được bỏ, ảnh nền và font vẫn giữ.
+- **Nền:** theo theme, một màu, chuyển màu, hoặc ảnh của bạn (làm tối và làm mờ được). Nền phủ mọi trang. Ảnh được thu nhỏ rồi lưu trong trình duyệt, không gửi đi đâu.
+- **Chữ và màu:** font chữ của web, màu nhấn của nút, màu chữ nằm trên nền. Không chọn màu chữ thì web tự lấy đen hoặc trắng cho dễ đọc.
+- **Đồng hồ** (mở bảng ở trang Bấm giờ): font số, font scramble, màu số, màn hình số và thân timer.
 - Lúc đặt tay và lúc sẵn sàng, số vẫn chuyển đỏ và xanh như cũ.
-- Giao diện nằm trong file sao lưu ở Cài đặt.
+- Giao diện nằm trong file sao lưu ở Cài đặt. Đăng nhập thì giao diện vẫn ở lại trên từng máy, không gửi lên tài khoản.
+
+Thêm theme: viết một khối màu trong `src/themes.css` rồi thêm tên vào `THEMES` ở `src/models/look.ts` và `ThemeId` ở `types.ts`. `tests/look.test.ts` báo nếu màu nào khó đọc.
 
 ## Webcam
 
@@ -102,7 +105,7 @@ src/
     SessionModel   Phiên và lượt giải
     CfopModel      Công thức, trạng thái học, hình riêng
     vision/        Đọc màu từ ảnh, bám tư thế và bước xoay cùng lúc (`Beam`), tìm lại khi mất dấu, đổi tên bước theo hướng cầm
-    look, LookModel  Nền, font, màu của đồng hồ và cách chọn màu chữ đọc được
+    look, LookModel  Danh sách theme, dữ liệu giao diện và cách chọn màu chữ đọc được
     StackmatModel  Giữ kết nối tới timer Bluetooth, báo mỗi lần giải đúng một lần
     stackmat/      Đọc gói BLE, sổ chống ghi trùng, lớp gọi Web Bluetooth
     WebcamModel    Các pha quét, sửa màu, bám theo khối
@@ -110,6 +113,7 @@ src/
     SettingsModel, DataStore, stats
     account/       Đăng nhập, gọi máy chủ, đồng bộ, lớp học và bài tập
   views/           Vẽ HTML/SVG và báo thao tác của người dùng
+  themes.css       Bộ màu của từng theme
   controllers/     Nhận thao tác, gọi Model, đưa dữ liệu cho View
 server/            Máy chủ: đăng nhập, phân quyền, cơ sở dữ liệu (Node, không cần thư viện)
   app            Các đường dẫn /api và ai được gọi

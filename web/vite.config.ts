@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { api } from "./server/vitePlugin.ts";
@@ -12,5 +13,7 @@ export default defineConfig(({ mode }) => {
     server: { port, strictPort: true },
     preview: { port, strictPort: true },
     build: { target: "es2022" },
+    // Vitest mặc định đọc CSS thành rỗng; bài đo tương phản cần màu thật.
+    test: { css: { include: /themes\.css/ } },
   };
 });

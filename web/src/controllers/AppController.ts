@@ -29,8 +29,6 @@ export class AppController {
     store.on("error", (kind) => view.warnStorage(kind));
     if (store.readFailed) view.warnStorage("read");
     window.addEventListener("storage", (e) => store.syncFromOutside(e.key));
-    settings.on("change", (s) => view.applyTheme(s.theme));
-    view.applyTheme(settings.value.theme);
     onOpenSettings(() => void this.editSettings());
     window.addEventListener("hashchange", () => this.route());
     this.route();

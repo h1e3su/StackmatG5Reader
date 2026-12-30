@@ -27,6 +27,7 @@ import { CaseDetailView } from "./views/CaseDetailView";
 import { CaseListView } from "./views/CaseListView";
 import { ClassView } from "./views/ClassView";
 import { LoginView } from "./views/LoginView";
+import { LookView } from "./views/LookView";
 import { ResultsView } from "./views/ResultsView";
 import { StackmatView } from "./views/StackmatView";
 import { TimerView } from "./views/TimerView";
@@ -52,7 +53,7 @@ const stackmat = new StackmatModel(new BleLink(), new SolveLedger(storage));
 
 const toast = new ToastView();
 const timerView = new TimerView();
-new LookController(new LookModel(store), timerView);
+new LookController(new LookModel(store), new LookView(), timerView);
 const timerPage = new TimerController(
   timer, stackmat, new SessionModel(store), scrambles, settings,
   timerView, new StackmatView(), new ResultsView(), toast);
