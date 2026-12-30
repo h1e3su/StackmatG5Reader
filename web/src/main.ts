@@ -39,6 +39,7 @@ import { StackmatView } from "./views/StackmatView";
 import { SubmitView } from "./views/SubmitView";
 import { TimerView } from "./views/TimerView";
 import { ToastView } from "./views/ToastView";
+import { VoiceView } from "./views/VoiceView";
 import { WebcamView } from "./views/WebcamView";
 
 const storage: SyncStorage = {
@@ -63,7 +64,7 @@ const timerView = new TimerView();
 new LookController(new LookModel(store), new LookView(), timerView);
 const timerPage = new TimerController(
   timer, stackmat, new SessionModel(store), scrambles, settings,
-  timerView, new StackmatView(), new ResultsView(), toast);
+  timerView, new StackmatView(), new ResultsView(), toast, new VoiceView());
 const cfop = new CfopModel(store);
 const cfopPage = new CfopController(cfop, new CaseListView(), new CaseDetailView(), toast);
 const webcamPage = new WebcamController(

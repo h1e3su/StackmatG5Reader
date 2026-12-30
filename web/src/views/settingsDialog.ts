@@ -16,7 +16,8 @@ export async function askSettings(current: Settings, signedIn: boolean, onBackup
   const { action, form } = await openDialog(
     `<h2>Cài đặt</h2>
      <label class="field"><span>Thời gian giữ phím trước khi được thả</span><select name="hold">${options(HOLD_LABELS, current.hold)}</select></label>
-     ${check("inspection", "Quan sát 15 giây trước khi giải", current.inspection)}
+     ${check("inspection", "Quan sát (xem đề) 15 giây trước khi giải", current.inspection)}
+     ${check("speakInspection", "Đọc to khi quan sát được 8 giây và 12 giây", current.speakInspection)}
      ${check("hideRunning", "Ẩn số khi đang giải", current.hideRunning)}
      <h3>Sao lưu</h3>
      <p class="soft">${signedIn ? "Kết quả và công thức được lưu trong tài khoản của bạn. File sao lưu là bản để bạn tự giữ."
@@ -37,6 +38,7 @@ export async function askSettings(current: Settings, signedIn: boolean, onBackup
       ...current,
       hold: Number(form.get("hold")),
       inspection: form.has("inspection"),
+      speakInspection: form.has("speakInspection"),
       hideRunning: form.has("hideRunning"),
     },
   };

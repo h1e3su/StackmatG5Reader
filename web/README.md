@@ -82,8 +82,17 @@ Web nhận giờ từ Stackmat G5 qua ESP32 chạy `esp32/StackmatBle`. Cách n�
 
 - Chưa có dây nối timer thì bấm nút BOOT trên ESP32 để xem một lượt thử. Giờ thử hiện trên đồng hồ nhưng không ghi vào kết quả.
 - Rớt kết nối thì web tự nối lại và thêm các lượt giải diễn ra lúc đó, tối đa 8 lượt gần nhất. Tải lại trang thì phải bấm kết nối lại.
-- Khi timer đang bật, phím cách không khởi động đồng hồ của web. Nếu bật quan sát 15 giây thì phím cách dùng để bắt đầu quan sát, và phạt được tính theo lúc timer bắt đầu chạy.
+- Khi timer đang bật, phím cách không khởi động đồng hồ của web. Nếu bật quan sát 15 giây thì xem mục dưới.
 - Mỗi lúc chỉ một máy nối được với ESP32. Không tìm thấy thì xem điện thoại hay chương trình khác có đang giữ kết nối không.
+
+## Quan sát 15 giây
+
+Bật ở **Cài đặt**, mục "Quan sát (xem đề) 15 giây trước khi giải".
+
+- **Dùng timer Bluetooth:** xáo khối xong mới bấm nút reset trên timer, web bắt đầu đếm 15 giây ngay. Timer đã ở 0 sẵn thì bấm phím cách, vì lúc đó timer không báo gì khi bấm reset.
+- **Dùng bàn phím hay chạm:** bấm phím cách hoặc chạm vào đồng hồ.
+- Web đọc to lúc 8 giây và 12 giây, tắt được ở Cài đặt. Trình duyệt có giọng tiếng Việt thì đọc tiếng Việt (Edge có sẵn, cần mạng), không thì đọc tiếng Anh.
+- Quá 15 giây bị +2, quá 17 giây là DNF, tính theo lúc đồng hồ bắt đầu chạy. Quá 30 giây mà chưa giải thì web bỏ lượt quan sát, không phạt.
 
 ## Giao diện
 

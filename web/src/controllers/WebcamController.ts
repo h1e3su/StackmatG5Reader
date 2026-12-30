@@ -171,7 +171,7 @@ export class WebcamController {
     const scan = model.phase === "scan" ? model : model.found ? null : model.rescan;
     if (scan) camera.showScan(scan.seen.kind === "nothing" || scan.seen.kind === "far" ? null : scan.reading, scan.seen.kind !== "unsure");
     else if (model.phase === "track") {
-      if (model.found && model.pose) camera.showCube(model.pose);
+      if (model.found && model.drawn) camera.showCube(model.drawn);
       else camera.clear();
       if (!model.rescan) this.drawCube(); // đang quét lại thì khối 3D chỉ cách cầm
     }
