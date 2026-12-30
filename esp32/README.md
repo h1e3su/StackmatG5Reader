@@ -6,7 +6,7 @@
 - Giao thức cho phần web: [BLE_PROTOCOL.md](BLE_PROTOCOL.md)
 - Nối dây và linh kiện: [../hardware/README.md](../hardware/README.md)
 
-## Tình trạng (29/12/2026)
+## Tình trạng (30/12/2026)
 
 | Phần | Đã kiểm tra tới đâu |
 |---|---|
@@ -15,9 +15,9 @@
 | Lượt giả qua lệnh `s` | Đã chạy trên bo thật (ESP32-D0WD-V3) |
 | Bluetooth: quảng bá, notify, đọc lại sau khi mất kết nối | Đã chạy trên bo thật, máy tính Windows 11 làm máy nhận |
 | Chân nhận D4 | Đã đọc đủ 113/113 gói do chính ESP32 phát ra ở chân này. Chưa thử qua sợi dây TX2–D4 |
-| Web Bluetooth trong Edge | Đã nối với bo thật: đồng hồ trên web chạy theo lượt giả, tự nối lại sau khi bo khởi động lại |
+| Web Bluetooth trong Edge | Đã nối với bo thật: lượt giải trên G5 tự vào danh sách, mỗi lượt một lần; tự nối lại sau khi bo khởi động lại |
 | Nút BOOT, điện thoại | **Chưa thử** |
-| Đọc timer G5 | **Chưa thử**, vì chưa có dây |
+| Đọc timer G5 | Đã chạy với G5 thật qua dây nối tạm: 3 lượt liền khớp giờ trên màn hình tới phần nghìn giây, mỗi lượt ghi đúng một lần |
 
 ## Nạp vào ESP32
 
@@ -104,9 +104,9 @@ Các lệnh khác trong Serial Monitor: `?` xem tình trạng, `p` bật hoặc 
 
 ## Khi đã có dây
 
-1. **Đo điện áp trước khi cắm.** Người khác đo Stackmat Gen 4 được khoảng 2,7 V, nhưng chưa tìm thấy số đo nào cho G5, còn ESP32 chỉ chịu tối đa 3,3 V. Bật G5, đo TIP so với SLEEVE bằng đồng hồ vạn năng: thấy số âm rõ rệt hoặc trên 3,3 V thì dừng lại, đừng nối.
+1. **Đo điện áp trước khi cắm.** ESP32 chỉ chịu tối đa 3,3 V. Người khác đo Stackmat Gen 4 được khoảng 2,7 V, còn trên G5 thật ESP32 tự đo được ít nhất 3,15 V, là giới hạn đo của nó. Bật G5, đo TIP so với SLEEVE bằng đồng hồ vạn năng: thấy số âm rõ rệt hoặc trên 3,3 V thì dừng lại, đừng nối.
 2. Rút USB, nối dây theo [../hardware/README.md](../hardware/README.md), rồi cắm USB lại.
-3. Mở Serial Monitor, gõ `p`, bật G5. Phải thấy các dòng `gói 'I' 0 ms`.
+3. Mở Serial Monitor, gõ `p`, bật G5. Phải thấy các dòng `gói 'I' 0 ms`, khoảng 9 dòng mỗi giây. Lúc timer đứng yên mà lẫn dòng `hỏng: …` là bình thường: G5 tự phát sai khoảng 15 đến 25% số gói, và gần hết khi có tay chạm. ESP32 bỏ các gói đó và chờ gói sau, nên thường báo dừng chậm khoảng nửa giây, còn giờ thì vẫn đúng số timer gửi.
 4. Giải thử vài lượt, so giờ `Lần giải #…` với màn hình G5, đúng tới phần nghìn giây.
 5. Thử thêm các trường hợp: chạm một tay lúc đang chạy, reset thật nhanh sau khi dừng, tắt timer rồi bật lại, rút cáp giữa lúc chạy. Mỗi lượt phải được ghi đúng một lần.
 
@@ -116,6 +116,7 @@ Từ gói hợp lệ đầu tiên của timer thật, giả lập bị khoá cho
 |---|---|
 | `[THẬT] Lần giải #1: 0:12.345 (12345 ms)` | Đọc được G5 |
 | Không có dòng `[THẬT]` nào | Không có tín hiệu: xem G5 đã bật chưa, cáp cắm hết chưa, đúng chân D4 và GND chưa |
+| `Dây tiếp xúc kém: … gói hỏng, … gói đúng` | Dây ở D4 hoặc GND lúc chạm lúc hở. Cắm lại cho chặt, tốt nhất là hàn |
 | `Nhận … byte ở GPIO4 nhưng không có gói Stackmat hợp lệ` | Có tín hiệu nhưng đọc sai: đổi `kInvertRx` rồi nạp lại. Khi chưa cắm dây thì dòng này chỉ là nhiễu, bỏ qua |
 
 Dùng mạch transistor dự phòng thì đổi `kInvertRx` thành `false`, như với sketch gốc.

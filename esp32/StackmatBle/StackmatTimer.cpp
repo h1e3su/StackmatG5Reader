@@ -37,6 +37,8 @@ bool StackmatTimer::onPacket(const StackmatPacket &packet, uint32_t nowMs) {
   const bool hadPrevious = signal_;
   const bool hadPendingStop = pendingStop_;
   const uint32_t previousMs = lastTimeMs_;
+  const char previousStatus = view_.status;
+  const uint8_t previousHands = view_.hands;
 
   signal_ = true;
   pendingStop_ = false;
@@ -49,7 +51,14 @@ bool StackmatTimer::onPacket(const StackmatPacket &packet, uint32_t nowMs) {
   if (packet.timeMs == 0) {
     // Người chơi reset ngay sau khi dừng: gói dừng duy nhất đã thấy vẫn là kết quả thật.
     const bool solved = hadPendingStop && confirmStop(previousMs);
-    view_.phase = phaseAtZero(packet.status);
+    // G5 lâu lâu phát sai một bit làm 'I' thành 'A'. Tay chạm phải thấy ở hai gói liền nhau mới tin.
+    if (view_.hands == 0 || packet.status == previousStatus) {
+      view_.phase = phaseAtZero(packet.status);
+    } else {
+      const bool touched = view_.phase == TimerPhase::Hands || view_.phase == TimerPhase::Ready;
+      view_.phase = touched ? view_.phase : TimerPhase::Idle;
+      view_.hands = touched ? previousHands : 0;
+    }
     armed_ = true;
     return solved;
   }

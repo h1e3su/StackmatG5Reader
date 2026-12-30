@@ -28,6 +28,10 @@ BleLink ble;
 
 bool printPackets = false;
 uint32_t bytesSincePacket = 0;
+uint32_t goodFrames = 0;  // Chỉ đếm lúc đồng hồ đang chạy, trong mỗi kDiagnosticMs.
+uint32_t badFrames = 0;
+uint8_t rawFrame[12];  // Các byte đến sau gói trước, để in ra khi chúng không thành gói.
+size_t rawLength = 0;
 
 const char *phaseName(TimerPhase phase) {
   switch (phase) {
@@ -49,6 +53,16 @@ const char *phaseName(TimerPhase phase) {
 
 const char *sourceName(bool simulated) {
   return simulated ? "GIẢ LẬP" : "THẬT";
+}
+
+void startStackmat() {
+  stackmat.begin(1200, SERIAL_8N1, kStackmatRxPin, -1, kInvertRx);
+  // begin() tự bật trở kéo lên, làm mức thấp của G5 bị nâng tới khoảng 1 V, sát ngưỡng của ESP32.
+  // Kéo xuống thì mức thấp về gần 0, và lúc dây hở chân này nằm im thay vì bắt nhiễu điện lưới.
+  // Có mạch transistor thì mạch đó tự kéo lên, nên giữ nguyên.
+  if (kInvertRx) {
+    gpio_set_pull_mode(static_cast<gpio_num_t>(kStackmatRxPin), GPIO_PULLDOWN_ONLY);
+  }
 }
 
 bool canStartFake() {
@@ -94,6 +108,7 @@ void finishWireTest(WireTestResult result) {
     stackmat.read();
   }
   bytesSincePacket = 0;
+  rawLength = 0;
 
   const unsigned long sent = wireTest.sent();
   const unsigned long received = wireTest.received();
@@ -128,6 +143,33 @@ void printSummary() {
   Serial.println("Lệnh: s = giả một lượt giải (hoặc bấm nút BOOT), d = thử dây TX2-D4, p = bật/tắt in từng gói, ? = xem lại dòng này");
 }
 
+// Gom các byte không thành gói. Dấu xuống dòng đứng một mình là phần đuôi của gói trước.
+void trackFrame(uint8_t value, bool packetDone) {
+  const uint32_t counted = hub.view().phase == TimerPhase::Running ? 1 : 0;
+  if (packetDone) {
+    goodFrames += counted;
+    rawLength = 0;
+    return;
+  }
+  const bool lineEnd = value == '\r' || value == '\n';
+  if (lineEnd && rawLength == 0) {
+    return;
+  }
+  rawFrame[rawLength++] = value;
+  if (!lineEnd && rawLength < sizeof(rawFrame)) {
+    return;
+  }
+  badFrames += counted;
+  if (printPackets) {
+    Serial.print("hỏng:");
+    for (size_t index = 0; index < rawLength; ++index) {
+      Serial.printf(" %02X", rawFrame[index]);
+    }
+    Serial.println();
+  }
+  rawLength = 0;
+}
+
 void readTimer() {
   while (stackmat.available() > 0) {
     const int value = stackmat.read();
@@ -144,6 +186,7 @@ void readTimer() {
     const uint32_t packetsBefore = hub.realPackets();
     ++bytesSincePacket;
     hub.feedReal(static_cast<char>(value), millis());
+    trackFrame(static_cast<uint8_t>(value), hub.realPackets() != packetsBefore);
     if (hub.realPackets() == packetsBefore) {
       continue;
     }
@@ -241,24 +284,34 @@ void logChanges() {
   }
 }
 
-// Có byte mà không ra gói thì gần như chắc là sai cực tín hiệu hoặc tín hiệu yếu.
+// Đang chạy mà hơn nửa số gói hỏng thì là dây tiếp xúc kém. Không xét lúc timer đứng yên, vì khi đó
+// chính G5 phát sai 15 đến 25% số gói, và gần hết số gói nếu có tay chạm; checksum loại các gói đó.
+// Chưa đọc được gói nào mà vẫn có byte thì gần như chắc là sai cực tín hiệu hoặc tín hiệu yếu.
 void reportUnreadableSignal() {
   static uint32_t checkedMs = 0;
   if (millis() - checkedMs < kDiagnosticMs) {
     return;
   }
   checkedMs = millis();
-  if (bytesSincePacket >= kStackmatPacketBytes * 2) {
+  if (hub.realSeen()) {
+    // Tay đập dừng làm hỏng vài gói cuối, nên phải nhiều hơn thế mới báo.
+    if (badFrames >= 8 && badFrames > goodFrames) {
+      Serial.printf("Dây tiếp xúc kém: %lu gói hỏng, %lu gói đúng lúc đang chạy. Xem lại dây ở D4 và GND.\n",
+                    static_cast<unsigned long>(badFrames), static_cast<unsigned long>(goodFrames));
+    }
+  } else if (bytesSincePacket >= kStackmatPacketBytes * 2) {
     Serial.printf("Nhận %lu byte ở GPIO%d nhưng không có gói Stackmat hợp lệ. Nếu đã cắm timer, thử đổi kInvertRx.\n",
                   static_cast<unsigned long>(bytesSincePacket), kStackmatRxPin);
   }
   bytesSincePacket = 0;
+  goodFrames = 0;
+  badFrames = 0;
 }
 
 void setup() {
   Serial.begin(115200);
   pinMode(kBootButtonPin, INPUT_PULLUP);
-  stackmat.begin(1200, SERIAL_8N1, kStackmatRxPin, -1, kInvertRx);
+  startStackmat();
   ble.begin(kDeviceName, hub);
   Serial.printf("\nStackmat BLE: quảng bá tên \"%s\", đọc timer ở GPIO%d, đảo tín hiệu: %s\n", kDeviceName,
                 kStackmatRxPin, kInvertRx ? "có" : "không");

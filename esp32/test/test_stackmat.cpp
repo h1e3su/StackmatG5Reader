@@ -190,11 +190,16 @@ void testNormalSolve() {
   run.send('I', 0);
   CHECK(run.phase() == TimerPhase::Idle);
   run.send('L', 0);
+  run.send('L', 0);
   CHECK(run.phase() == TimerPhase::Hands);
   CHECK_EQ(run.timer.view().hands, kLeftHand);
   run.send('C', 0);
+  CHECK_EQ(run.timer.view().hands, kLeftHand);  // Mới một gói, giữ như trước.
+  run.send('C', 0);
   CHECK(run.phase() == TimerPhase::Hands);
   CHECK_EQ(run.timer.view().hands, kLeftHand | kRightHand);
+  run.send('A', 0);
+  CHECK(run.phase() == TimerPhase::Hands);
   run.send('A', 0);
   CHECK(run.phase() == TimerPhase::Ready);
   run.send(' ', 40);
@@ -242,6 +247,47 @@ void testHandsWhileRunning() {
   CHECK_EQ(run.timer.solveMs(), 480);
   run.send('S', 480);
   CHECK_EQ(run.solves, 1);
+}
+
+// G5 chỉ gửi 'I' và ' ', nhưng lâu lâu một bit sai làm 'I' thành 'A': web không được nháy đèn xanh.
+void testStrayReadyPacket() {
+  TimerRun run;
+  run.send('A', 0);  // Ngay gói đầu tiên sau khi bật.
+  CHECK(run.phase() == TimerPhase::Idle);
+  run.send('I', 0);
+  run.send('A', 0);
+  CHECK(run.phase() == TimerPhase::Idle);
+  CHECK_EQ(run.timer.view().hands, 0);
+  run.send('I', 0);
+  run.send(' ', 100);
+  run.send('I', 217);
+  run.send('I', 217);
+  run.send('A', 0);  // Ngay lúc vừa reset.
+  CHECK(run.phase() == TimerPhase::Idle);
+  CHECK_EQ(run.solves, 1);
+}
+
+// Lượt 2.215 giây ghi từ G5 thật: gói hỏng đã bỏ, gói đầu tiên sau khi dừng bị sai trạng thái.
+void testRecordedG5Solve() {
+  TimerRun run;
+  run.send('I', 0);
+  run.send('I', 0);
+  for (uint32_t ms = 112; ms < 2200; ms += 111) {
+    run.send(' ', ms);
+    CHECK(run.phase() == TimerPhase::Running);
+  }
+  run.send('A', 2215);
+  CHECK_EQ(run.solves, 0);
+  run.silence(200);
+  run.send('I', 2215);
+  CHECK(run.phase() == TimerPhase::Stopped);
+  for (int index = 0; index < 5; ++index) {
+    run.send('I', 2215);
+  }
+  run.send('I', 0);
+  CHECK(run.phase() == TimerPhase::Idle);
+  CHECK_EQ(run.solves, 1);
+  CHECK_EQ(run.timer.solveMs(), 2215);
 }
 
 void testCorruptStatusByte() {
@@ -648,6 +694,8 @@ int main() {
   run("mot luot giai binh thuong", testNormalSolve);
   run("cham tay luc dang chay", testHandsWhileRunning);
   run("byte trang thai bi hong", testCorruptStatusByte);
+  run("goi den xanh le", testStrayReadyPacket);
+  run("luot giai ghi tu G5 that", testRecordedG5Solve);
   run("reset ngay sau khi dung", testFastReset);
   run("ket qua cu con tren man hinh", testResultAlreadyOnScreen);
   run("mat tin hieu", testSignalLoss);

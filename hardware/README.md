@@ -57,7 +57,7 @@ Sơ đồ này khớp với `StackmatG5Reader.ino`: tín hiệu vào **GPIO4**, 
 | `No UART data. Check G5 power, cable, GND and RX pin.` | Không có tín hiệu: xem G5 đã bật chưa, cáp cắm hết chưa, đúng chân D4 và GND chưa |
 | `UART received … bytes, no valid Stackmat packet. Check kInvertRx.` | Có tín hiệu nhưng đọc sai: thử đổi `kInvertRx`, rồi nạp lại |
 
-**Về điện áp:** người khác đo tín hiệu Stackmat Gen 4 được khoảng 2.7 V, hợp với ESP32 (tối đa 3.3 V). Chưa tìm thấy số đo cho G5. Nếu có đồng hồ vạn năng, đo TIP so với SLEEVE trước khi nối vào ESP32: thấy số âm rõ rệt hoặc trên 3.3 V thì dừng lại, đừng nối. Đồng hồ chỉ cho giá trị trung bình nên số đo thấp hơn 2.7 V là bình thường.
+**Về điện áp:** người khác đo tín hiệu Stackmat Gen 4 được khoảng 2.7 V, hợp với ESP32 (tối đa 3.3 V). Trên G5 thật, ESP32 tự đo được mức cao ít nhất 3.15 V; đó là giới hạn đo của nó, nên chưa biết có vượt 3.3 V không. Khi hàn, nên nối thêm một điện trở 1 kΩ trên dây TIP – D4 để bảo vệ ESP32. Nếu có đồng hồ vạn năng, đo TIP so với SLEEVE trước khi nối vào ESP32: thấy số âm rõ rệt hoặc trên 3.3 V thì dừng lại, đừng nối. Đồng hồ chỉ cho giá trị trung bình nên số đo thấp hơn 2.7 V là bình thường.
 
 ## Mạch dự phòng với transistor
 
